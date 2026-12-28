@@ -19,6 +19,16 @@ use PHPUnit\Framework\TestCase;
 
 final class GedcomExporterTest extends TestCase
 {
+    public function testReferenceNumbersAreReadAgain(): void
+    {
+        $text = $this->export($this->buildTree(), new ExportOptions(treeKey: '0a1b2c3d'))->content;
+        $plan = TestEnvironment::plan(TestEnvironment::parse($text));
+
+        self::assertStringContainsString("1 REFN GY0a1b2c3d-1\r\n2 TYPE GY_GEDCOM", str_replace(["\r\n", "\n"], ["\n", "\r\n"], $text));
+        self::assertSame([['tree' => '0a1b2c3d', 'uid' => 1]], $plan->references['I1']);
+        self::assertStringNotContainsString('REFN', (string)($plan->people['I1']->fields['comment'] ?? ''));
+    }
+
     public function testPersonWithAllData(): void
     {
         $text = $this->export($this->buildTree(), new ExportOptions(livingPeople: LivingPeople::Complete, withContacts: true))->content;

@@ -13,6 +13,8 @@ final class ImportPlan
 {
     /** Whether the file was written by this extension */
     public bool $isOwnFile = false;
+    /** @var array<int|string, list<array{tree:string, uid:int}>> Reference numbers from an export of this extension, see TreeKey */
+    public array $references = [];
     /** @var array<string, array<int|string, true>> Names, titles and other short texts by table */
     public array $names = [];
     /** @var array<string, RecordDraft> */

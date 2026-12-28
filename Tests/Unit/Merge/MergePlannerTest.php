@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Tests\Unit\Merge;
+
+use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Merge\Change;
+use KBM\GyGedcom\Merge\ChangeKind;
+use KBM\GyGedcom\Merge\Comparison;
+use KBM\GyGedcom\Merge\MatchResult;
+use KBM\GyGedcom\Merge\MergePlan;
+use KBM\GyGedcom\Merge\MergePlanner;
+use KBM\GyGedcom\Merge\PersonMatch;
+use KBM\GyGedcom\Tests\Unit\TestEnvironment;
+use KBM\GyGedcom\Tree\FamilyTree;
+use PHPUnit\Framework\TestCase;
+
+final class MergePlannerTest extends TestCase
+{
+    /** B is the child of A and C */
+    private const FILE = "0 @A@ INDI\n1 NAME Peter /Selmer/\n1 OCCU Bauer\n0 @B@ INDI\n1 NAME Karl /Selmer/\n1 BIRT\n2 PLAC Trier\n1 FAMC @F1@\n"
+        . "0 @C@ INDI\n1 NAME Anna /Eisen/\n0 @F1@ FAM\n1 HUSB @A@\n1 WIFE @C@\n1 CHIL @B@";
+
+    public function testOnlyUsedRecordsAreSaved(): void
+    {
+        $file = $this->createFile();
+        $plan = $this->plan($file, ['A' => 1], ['B'], ['C'], []);
+
+        self::assertSame(['B'], array_keys($plan->additions->people));
+        self::assertSame('A', $plan->additions->people['B']->getKey('father'));
+        // The mother is left out.
+        self::assertSame('', $plan->additions->people['B']->getKey('mother'));
+        self::assertSame('C', $file->people['B']->getKey('mother'));
+        self::assertSame(['Selmer'], array_keys($plan->additions->names['surnames']));
+        self::assertArrayNotHasKey('profession', $plan->additions->names);
+        self::assertCount(1, $plan->additions->places);
+        self::assertSame(['A' => 1], $plan->knownPeople);
+        self::assertSame(['A' => 3], $plan->positions['marriage']);
+    }
+
+    public function testChanges(): void
+    {
+        $file = $this->createFile();
+        $profession = new Change('profession', 'profession', ChangeKind::Addition, '', 'Bauer', uid: 1, draft: $file->people['A'], items: ['Bauer']);
+        $partner = new Change('n0', 'partner', ChangeKind::Addition, '', 'Anna Eisen', draft: $file->marriages[0]);
+
+        $plan = $this->plan($file, ['A' => 1], ['B', 'C'], [], ['A' => [$profession, $partner]], [0]);
+        self::assertSame(['Bauer'], array_keys($plan->additions->names['profession']));
+        self::assertCount(1, $plan->additions->marriages);
+        self::assertSame([$profession], $plan->updates);
+
+        $profession->isTaken = $partner->isTaken = false;
+        $plan = $this->plan($file, ['A' => 1], ['B', 'C'], [], ['A' => [$profession, $partner]], [0]);
+        self::assertArrayNotHasKey('profession', $plan->additions->names);
+        self::assertSame([], $plan->additions->marriages);
+        self::assertSame([], $plan->updates);
+    }
+
+    public function testNobodyBecomesTheirOwnAncestor(): void
+    {
+        // In the family tree, person 1 is the child of person 2. In the file, it is the other way round.
+        $file = $this->createFile();
+        $father = new Change('father', 'father', ChangeKind::Addition, '', 'Peter Selmer', uid: 2, draft: $file->people['B']);
+
+        self::assertSame(['Selmer, Peter', 'Selmer, Karl'], $this->plan($file, ['A' => 1, 'B' => 2], ['C'], [], ['B' => [$father]])->loop);
+
+        $father->isTaken = false;
+        self::assertSame([], $this->plan($file, ['A' => 1, 'B' => 2], ['C'], [], ['B' => [$father]])->loop);
+    }
+
+    private function createFile(): ImportPlan
+    {
+        return TestEnvironment::plan(TestEnvironment::parseRecords(self::FILE));
+    }
+
+    /**
+     * @param array<string, int> $certain
+     * @param list<string> $new
+     * @param list<string> $skipped
+     * @param array<string, list<Change>> $changes
+     * @param list<int> $newMarriages
+     */
+    private function plan(ImportPlan $file, array $certain, array $new, array $skipped, array $changes, array $newMarriages = []): MergePlan
+    {
+        $tree = new FamilyTree(
+            [1 => ['uid' => 1, 'label_name' => 'Selmer, Peter', 'father' => '2', 'mother' => ''], 2 => ['uid' => 2, 'label_name' => 'Selmer, Karl', 'father' => '', 'mother' => '']],
+            [5 => ['uid' => 5, 'self' => '8', 'spouse' => '1', 'sorting_self' => 7, 'sorting_spouse' => 3]]
+        );
+        $matches = [];
+        foreach ($certain as $id => $uid) {
+            $matches[$id] = new PersonMatch($id, $uid, 20.0, [], []);
+        }
+
+        return (new MergePlanner())->build($file, $tree, new MatchResult($matches, [], $new, [], $skipped), new Comparison($changes, $newMarriages, []));
+    }
+}

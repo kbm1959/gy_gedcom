@@ -30,6 +30,13 @@
 				<ul class="mb-0"><f:for each="{changes.changed}" as="label"><li>{label}</li></f:for><f:if condition="{changes.changedCount} > {changes.changed -> f:count()}"><li>…</li></f:if></ul>
 			</div>
 		</f:if>
+		<f:if condition="{import.report.isMerge}"><p><f:translate key="{labels}undo.merge" /></p></f:if>
+		<f:if condition="{changes.kept}">
+			<div class="alert alert-warning">
+				<f:translate key="{labels}undo.kept" />
+				<ul class="mb-0"><f:for each="{changes.kept}" as="entry"><li>{entry.label}: <f:translate key="{labels}merge.field.{entry.field}" /></li></f:for></ul>
+			</div>
+		</f:if>
 		<f:if condition="{changes.connectedCount}"><div class="alert alert-warning"><f:translate key="{labels}undo.connected" /> ({changes.connectedCount})</div></f:if>
 		<form action="{f:be.uri(route: 'gy_gedcom.undo', parameters: '{id: id}')}" method="post">
 			<input type="hidden" name="import" value="{import.uid}">

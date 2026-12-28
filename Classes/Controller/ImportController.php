@@ -13,6 +13,7 @@ use KBM\GyGedcom\Import\ImportTargets;
 use KBM\GyGedcom\Import\ImportUndo;
 use KBM\GyGedcom\Import\PendingFiles;
 use KBM\GyGedcom\Import\PhotoStorage;
+use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -48,6 +49,7 @@ final class ImportController
         private readonly ImportTargets $importTargets,
         private readonly ImportRepository $importRepository,
         private readonly ImportUndo $importUndo,
+        private readonly FamilyTreeFinder $familyTreeFinder,
         private readonly PendingFiles $pendingFiles,
         private readonly PhotoStorage $photoStorage
     ) {
@@ -92,12 +94,14 @@ final class ImportController
             return $this->renderForm($request, $exception->getMessage(), $exception->argument);
         }
 
+        $page = $this->getPageUid($request);
         $targets = $result->isImportable() ? $this->importTargets->findAll($user) : [];
         $mayCreate = $result->isImportable() && $user->isAdmin() && $user->workspace === 0;
+        // Only administrators may merge, because this can change many people at once.
+        $trees = $mayCreate ? $this->familyTreeFinder->findAll($user) : [];
         if ($targets === [] && !$mayCreate) {
             $this->pendingFiles->remove($userUid);
         }
-        $page = $this->getPageUid($request);
 
         return $this->createModuleTemplate($request)
             ->assignMultiple([
@@ -111,6 +115,8 @@ final class ImportController
                 'maxPeople' => FileChecker::MAX_PEOPLE,
                 'targets' => $targets,
                 'mayCreate' => $mayCreate,
+                'trees' => $trees,
+                'selectedTree' => $trees === [] ? 0 : $this->familyTreeFinder->find($page, $user)['folders'][0] ?? 0,
                 'title' => pathinfo($fileName, PATHINFO_FILENAME),
                 // Not "token": TYPO3 uses this name for its own protection of forms.
                 'upload' => $upload,

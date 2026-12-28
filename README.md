@@ -11,7 +11,9 @@ Backend module to exchange family trees of the extension `genealogy` with other 
 | 2 | Export | done |
 | 3 | Import into an empty family tree, history and undo | done |
 | 4 | Photos and other files as ZIP file | done |
-| 5 | Merge into an existing family tree | open |
+| 5a | Compare a file with an existing family tree, without changing anything | done |
+| 5b | Decide, merge and undo | done |
+| 5c | Merge photos and single branches, pause a merge | open |
 
 ## Export
 
@@ -45,6 +47,7 @@ How the data is written:
 | Zip code of a place | `_POST` below `PLAC`, in version 5.5.5 `_ZIP` |
 | Photos and other files | `OBJE` records with `FILE`, `TITL` and `NOTE` (description), `_ALT` (alternative text) and `_TAKEN` (date) |
 | Specific source (text) | `SOUR` record with the text as title |
+| Uid of a person | `REFN` with `TYPE GY_GEDCOM`, for example `GY8402be01-10`. The first part stands for the family tree and tells nothing about it. It only serves to recognize the person when the file comes back. |
 
 ### Photos
 
@@ -107,6 +110,51 @@ history of TYPO3 until somebody edits them, and the reference index does not kno
 Without photos, a file with 1,000 people takes 1 to 2 seconds, one with 27,000 people about 90 seconds (Raspberry Pi). 300 photos take about 20 seconds. For very large
 files, the web server must allow pages that take this long.
 
+## Merge into an existing family tree
+
+After the check of a file, administrators can select a family tree under "Compare with an existing family tree". The page shows who
+was recognized, who is uncertain and who is new, and what the merge would change. Nothing is saved until the last step.
+
+### Who is who
+
+People are recognized in this order:
+
+1. By the reference number (`REFN`) from an export of this family tree, even if another program changed the identifiers
+2. By the identifiers of an earlier import or export, if at least 90 % of the names fit
+3. By points for names, dates, places and relatives. As soon as somebody is recognized, the relatives get points for this. So
+   people without dates are found by their family.
+
+- Different spellings ("Schön", "Schoen"), similar sounds ("Meyer", "Maier"), names in other languages ("Johann", "John"), short
+  forms ("Hans") and names after a marriage are taken into account.
+- "Uncertain" means: something contradicts, the data is not enough, or a second person fits almost as well.
+- Another sex, or more than 15 years between the dates of birth or death, always means a different person.
+- People without name and relatives can not be recognized. They are left out unless you select "New person".
+- Hidden people of the family tree are compared, too, and marked as hidden.
+- Data that is missing or less exact in the file is not listed. "More exact" is for example "12 MAR 1850" instead of "1850".
+- Places are the same if the first part is the same. Photos are not merged yet.
+
+The points are at the beginning of `PersonMatcher`, the variants of given names in `NameComparer`.
+
+### Decisions
+
+- Uncertain people have to be decided: the same as somebody in the family tree, a new person, or left out. Every other match can be
+  changed, too, also by the number of a person. After each saved page, the relatives are compared again.
+- All open people can be left out at once, and new people can be left out in general.
+- Every value has a check box. Additional and more exact values are ticked. If a value is different, the family tree keeps its value
+  unless you tick it.
+- New texts are added below the existing comment, with the name of the file and the date.
+- Nothing is deleted because it is missing in the file. Other parents are always your decision.
+- The decisions are kept with the uploaded file until one day after the last change, or until you select another file.
+
+### Merge
+
+All changes are saved together or not at all. If somebody changed the family tree since you saw the page, nothing is saved and the
+page shows who has to be checked again. The changes are written directly to the database: they are not in the record history of
+TYPO3 and need no review. Run "Update reference index" afterwards if you use it.
+
+"Undo import" in the history deletes the added records and restores the old values. Values that were changed again after the merge
+stay as they are and are listed before.
+
 ## History and undo
 
 The tab "History of imports" lists all imports with their messages. Administrators see all of them, other users only their
@@ -126,6 +174,8 @@ Install the package with Composer, then create the table `tx_gygedcom_import`:
 - `Classes/Import`: converts a file to records (`ImportPlanBuilder`), saves them (`ImportWriter`) and deletes them (`ImportUndo`)
 - `Classes/Check`: finds problems in a file
 - `PhotoMatcher` and `PhotoStorage` in `Classes/Import`: find the photos in the ZIP file and save them
+- `Classes/Merge`: recognizes people (`PersonMatcher`), compares their data (`RecordComparer`), plans the merge (`MergePlanner`),
+  saves it (`MergeWriter`) and takes it back (`MergeUndo`)
 - `Classes/Tree`: finds and reads family trees of `genealogy`
 - `Classes/Export`: converts a family tree to a GEDCOM file
 - `Classes/Controller`: backend module

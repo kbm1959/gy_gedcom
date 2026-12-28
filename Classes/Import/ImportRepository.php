@@ -65,6 +65,28 @@ final class ImportRepository
     }
 
     /**
+     * Returns the people of all imports into a family tree that were not undone, the latest import first.
+     *
+     * @return list<array<int|string, int>> Uids by identifier in the file
+     */
+    public function findPeople(int $folder): array
+    {
+        $rows = $this->connectionPool->getConnectionForTable(self::TABLE)
+            ->select(['records'], self::TABLE, ['pid' => $folder, 'undone_at' => 0], [], ['uid' => 'DESC'], 20)
+            ->fetchFirstColumn();
+
+        return array_values(array_filter(array_map(
+            static function (?string $json): array {
+                $records = json_decode((string)$json, true) ?: [];
+
+                // A merge also knows people who were in the family tree before.
+                return ($records['person'] ?? []) + ($records['known'] ?? []);
+            },
+            $rows
+        )));
+    }
+
+    /**
      * Returns false if the import was already undone.
      */
     public function markAsUndone(int $uid, string $userName): bool

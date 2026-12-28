@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use KBM\GyGedcom\Controller\ExportController;
 use KBM\GyGedcom\Controller\ImportController;
+use KBM\GyGedcom\Controller\MergeController;
 
 return [
     'gy_gedcom' => [
@@ -35,6 +36,21 @@ return [
                 'path' => '/run',
                 'methods' => ['POST'],
                 'target' => ImportController::class . '::importAction',
+            ],
+            'compare' => [
+                'path' => '/compare',
+                'methods' => ['GET', 'POST'],
+                'target' => MergeController::class . '::compareAction',
+            ],
+            'decide' => [
+                'path' => '/decide',
+                'methods' => ['POST'],
+                'target' => MergeController::class . '::decideAction',
+            ],
+            'merge' => [
+                'path' => '/merge',
+                'methods' => ['POST'],
+                'target' => MergeController::class . '::mergeAction',
             ],
             'history' => [
                 'path' => '/history',

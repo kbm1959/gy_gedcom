@@ -20,7 +20,9 @@ use KBM\GyGedcom\Gedcom\Message;
 final class ImportPlanBuilder
 {
     /** Technical data without meaning for the family tree */
-    private const IGNORED = ['CHAN', 'RIN', 'RFN', 'AFN', '_UID', 'SUBM', 'SUBN', 'ANCI', 'DESI', '_CREA', '_CREAT'];
+    private const IGNORED = ['CHAN', 'RIN', 'RFN', 'AFN', '_UID', 'SUBM', 'SUBN', 'ANCI', 'DESI', '_CREA', '_CREAT', '_NSTY'];
+    /** Values that only repeat what the field is, by path */
+    private const REDUNDANT = ['NAME.TYPE' => 'birth', 'MARR.TYPE' => 'marriage'];
     private const MAX_NAME_LENGTH = 255;
     private const MAX_EXAMPLE_LENGTH = 120;
     /** Comments of further relations, which the export recognizes as foster and adoptive parents */
@@ -197,6 +199,12 @@ final class ImportPlanBuilder
         }
         foreach ($person->all('ASSO') as $node) {
             $this->addRelation($person, $node);
+        }
+        foreach ($person->all('REFN') as $node) {
+            if (preg_match(GedcomExporter::REFERENCE_PATTERN, trim($node->value), $matches) === 1) {
+                $this->useAll($node);
+                $this->plan->references[$person->id][] = ['tree' => $matches[1], 'uid' => (int)$matches[2]];
+            }
         }
         $this->addNotes($draft, 'comment', $person);
 
@@ -854,7 +862,7 @@ final class ImportPlanBuilder
                 continue;
             }
             $text = $this->describe($node);
-            if ($text === '') {
+            if ($text === '' || strtolower($text) === (self::REDUNDANT[implode('.', $nodePath)] ?? null)) {
                 continue;
             }
             $labels = array_map(fn (string $tag): string => ($this->getLabel)($tag) ?: $tag, $nodePath);

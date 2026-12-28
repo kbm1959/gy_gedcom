@@ -24,9 +24,6 @@
 			<trans-unit id="error.upload" resname="error.upload">
 				<source>The file could not be uploaded. Please try again.</source>
 			</trans-unit>
-			<trans-unit id="error.zip" resname="error.zip">
-				<source>This is a ZIP file. Please unpack it and select the GEDCOM file inside.</source>
-			</trans-unit>
 			<trans-unit id="error.noGedcom" resname="error.noGedcom">
 				<source>This is not a GEDCOM file. It has to start with the line "0 HEAD".</source>
 			</trans-unit>
@@ -319,10 +316,13 @@
 				<source>The import failed and nothing was saved. Message: %s</source>
 			</trans-unit>
 			<trans-unit id="error.access" resname="error.access">
-				<source>This import does not exist or you have no access to it.</source>
+				<source>This does not exist or you have no access to it.</source>
 			</trans-unit>
 			<trans-unit id="error.confirm" resname="error.confirm">
 				<source>Please confirm that the import should be undone.</source>
+			</trans-unit>
+			<trans-unit id="error.confirmMerge" resname="error.confirmMerge">
+				<source>Please confirm that the file should be merged into the family tree.</source>
 			</trans-unit>
 			<trans-unit id="error.undo" resname="error.undo">
 				<source>The import could not be undone. Nothing was changed.</source>
@@ -500,6 +500,381 @@
 			</trans-unit>
 			<trans-unit id="message.mediaWithoutFile" resname="message.mediaWithoutFile">
 				<source>Photos without a file name. They are not imported.</source>
+			</trans-unit>
+			<trans-unit id="error.tree" resname="error.tree">
+				<source>This family tree does not exist or you have no access to it.</source>
+			</trans-unit>
+			<trans-unit id="merge.tree" resname="merge.tree">
+				<source>Family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.title" resname="merge.title">
+				<source>%1$s compared with "%2$s"</source>
+			</trans-unit>
+			<trans-unit id="merge.hidden" resname="merge.hidden">
+				<source>hidden</source>
+			</trans-unit>
+			<trans-unit id="merge.unchanged" resname="merge.unchanged">
+				<source>Nothing new</source>
+			</trans-unit>
+			<trans-unit id="merge.column.person" resname="merge.column.person">
+				<source>Person</source>
+			</trans-unit>
+			<trans-unit id="merge.kind.addition" resname="merge.kind.addition">
+				<source>additional</source>
+			</trans-unit>
+			<trans-unit id="merge.kind.moreExact" resname="merge.kind.moreExact">
+				<source>more exact</source>
+			</trans-unit>
+			<trans-unit id="merge.kind.difference" resname="merge.kind.difference">
+				<source>different</source>
+			</trans-unit>
+			<trans-unit id="match.for.link" resname="match.for.link">
+				<source>reference number</source>
+			</trans-unit>
+			<trans-unit id="match.for.hint" resname="match.for.hint">
+				<source>same ID as in an earlier export or import</source>
+			</trans-unit>
+			<trans-unit id="match.for.name" resname="match.for.name">
+				<source>name</source>
+			</trans-unit>
+			<trans-unit id="match.for.givenName" resname="match.for.givenName">
+				<source>first name</source>
+			</trans-unit>
+			<trans-unit id="match.for.birth" resname="match.for.birth">
+				<source>birth</source>
+			</trans-unit>
+			<trans-unit id="match.for.death" resname="match.for.death">
+				<source>death</source>
+			</trans-unit>
+			<trans-unit id="match.for.place" resname="match.for.place">
+				<source>place</source>
+			</trans-unit>
+			<trans-unit id="match.for.relatives" resname="match.for.relatives">
+				<source>relatives</source>
+			</trans-unit>
+			<trans-unit id="match.against.sex" resname="match.against.sex">
+				<source>different sex</source>
+			</trans-unit>
+			<trans-unit id="match.against.givenName" resname="match.against.givenName">
+				<source>different first name</source>
+			</trans-unit>
+			<trans-unit id="match.against.birth" resname="match.against.birth">
+				<source>different birth</source>
+			</trans-unit>
+			<trans-unit id="match.against.death" resname="match.against.death">
+				<source>different death</source>
+			</trans-unit>
+			<trans-unit id="match.against.parents" resname="match.against.parents">
+				<source>different parents</source>
+			</trans-unit>
+			<trans-unit id="match.against.unknownName" resname="match.against.unknownName">
+				<source>first name unknown</source>
+			</trans-unit>
+			<trans-unit id="merge.field.title" resname="merge.field.title">
+				<source>Title</source>
+			</trans-unit>
+			<trans-unit id="merge.field.first_name" resname="merge.field.first_name">
+				<source>First name</source>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_name" resname="merge.field.birth_name">
+				<source>Surname at birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.name_suffix" resname="merge.field.name_suffix">
+				<source>Name suffix</source>
+			</trans-unit>
+			<trans-unit id="merge.field.gender" resname="merge.field.gender">
+				<source>Sex</source>
+			</trans-unit>
+			<trans-unit id="merge.field.life_location" resname="merge.field.life_location">
+				<source>Life location</source>
+			</trans-unit>
+			<trans-unit id="merge.field.city" resname="merge.field.city">
+				<source>City of the address</source>
+			</trans-unit>
+			<trans-unit id="merge.field.profession" resname="merge.field.profession">
+				<source>Profession</source>
+			</trans-unit>
+			<trans-unit id="merge.field.denomination" resname="merge.field.denomination">
+				<source>Denomination</source>
+			</trans-unit>
+			<trans-unit id="merge.field.death_reason" resname="merge.field.death_reason">
+				<source>Cause of death</source>
+			</trans-unit>
+			<trans-unit id="merge.field.address" resname="merge.field.address">
+				<source>Address</source>
+			</trans-unit>
+			<trans-unit id="merge.field.phone" resname="merge.field.phone">
+				<source>Phone</source>
+			</trans-unit>
+			<trans-unit id="merge.field.mobile" resname="merge.field.mobile">
+				<source>Mobile</source>
+			</trans-unit>
+			<trans-unit id="merge.field.email" resname="merge.field.email">
+				<source>Email</source>
+			</trans-unit>
+			<trans-unit id="merge.field.education" resname="merge.field.education">
+				<source>Education</source>
+			</trans-unit>
+			<trans-unit id="merge.field.source_general" resname="merge.field.source_general">
+				<source>General sources</source>
+			</trans-unit>
+			<trans-unit id="merge.field.comment" resname="merge.field.comment">
+				<source>Comment</source>
+			</trans-unit>
+			<trans-unit id="merge.field.father" resname="merge.field.father">
+				<source>Father</source>
+			</trans-unit>
+			<trans-unit id="merge.field.mother" resname="merge.field.mother">
+				<source>Mother</source>
+			</trans-unit>
+			<trans-unit id="merge.field.partner" resname="merge.field.partner">
+				<source>New marriage or partnership</source>
+			</trans-unit>
+			<trans-unit id="merge.field.m_marriage_name" resname="merge.field.m_marriage_name">
+				<source>Husband's name after the marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.f_marriage_name" resname="merge.field.f_marriage_name">
+				<source>Wife's name after the marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.m_comment" resname="merge.field.m_comment">
+				<source>Comment of the marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.birth" resname="merge.field.birth">
+				<source>Birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_location" resname="merge.field.birth_location">
+				<source>Place of birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_source" resname="merge.field.birth_source">
+				<source>Source of birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism" resname="merge.field.baptism">
+				<source>Baptism</source>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism_location" resname="merge.field.baptism_location">
+				<source>Place of baptism</source>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism_source" resname="merge.field.baptism_source">
+				<source>Source of baptism</source>
+			</trans-unit>
+			<trans-unit id="merge.field.death" resname="merge.field.death">
+				<source>Death</source>
+			</trans-unit>
+			<trans-unit id="merge.field.death_location" resname="merge.field.death_location">
+				<source>Place of death</source>
+			</trans-unit>
+			<trans-unit id="merge.field.death_source" resname="merge.field.death_source">
+				<source>Source of death</source>
+			</trans-unit>
+			<trans-unit id="merge.field.burial" resname="merge.field.burial">
+				<source>Burial</source>
+			</trans-unit>
+			<trans-unit id="merge.field.burial_location" resname="merge.field.burial_location">
+				<source>Place of burial</source>
+			</trans-unit>
+			<trans-unit id="merge.field.burial_source" resname="merge.field.burial_source">
+				<source>Source of burial</source>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage" resname="merge.field.marriage">
+				<source>Marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage_location" resname="merge.field.marriage_location">
+				<source>Place of marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage_source" resname="merge.field.marriage_source">
+				<source>Source of marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce" resname="merge.field.divorce">
+				<source>Divorce</source>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce_location" resname="merge.field.divorce_location">
+				<source>Place of divorce</source>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce_source" resname="merge.field.divorce_source">
+				<source>Source of divorce</source>
+			</trans-unit>
+			<trans-unit id="merge.compare" resname="merge.compare">
+				<source>Merge into an existing family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.compare.description" resname="merge.compare.description">
+				<source>Shows which people of the file are already in the family tree and what the file knows about them. You decide what is used. Nothing is changed before you confirm it.</source>
+			</trans-unit>
+			<trans-unit id="merge.compareStart" resname="merge.compareStart">
+				<source>Compare</source>
+			</trans-unit>
+			<trans-unit id="merge.nothingSaved" resname="merge.nothingSaved">
+				<source>Nothing was changed in the family tree yet.</source>
+			</trans-unit>
+			<trans-unit id="merge.keep" resname="merge.keep">
+				<source>Your decisions are kept with the file until one day after the last change, or until you select another file.</source>
+			</trans-unit>
+			<trans-unit id="merge.changed" resname="merge.changed">
+				<source>Nothing was merged. The family tree or the decisions were changed since you saw this page. Please check these people again:</source>
+			</trans-unit>
+			<trans-unit id="merge.saved" resname="merge.saved">
+				<source>Your decisions were saved. Relatives were compared again.</source>
+			</trans-unit>
+			<trans-unit id="merge.done" resname="merge.done">
+				<source>The file was merged into the family tree.</source>
+			</trans-unit>
+			<trans-unit id="merge.plan" resname="merge.plan">
+				<source>What the merge will do</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.newPeople" resname="merge.plan.newPeople">
+				<source>people are added</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedPeople" resname="merge.plan.changedPeople">
+				<source>people of the family tree are changed</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.values" resname="merge.plan.values">
+				<source>values are added or replaced</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.newMarriages" resname="merge.plan.newMarriages">
+				<source>marriages or partnerships are added</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedMarriages" resname="merge.plan.changedMarriages">
+				<source>marriages or partnerships are changed</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.newRelations" resname="merge.plan.newRelations">
+				<source>further relations are added</source>
+			</trans-unit>
+			<trans-unit id="merge.photos" resname="merge.photos">
+				<source>Photos are not merged yet.</source>
+			</trans-unit>
+			<trans-unit id="merge.withNewPeople" resname="merge.withNewPeople">
+				<source>Add new people. Otherwise only people who are already in the family tree are completed.</source>
+			</trans-unit>
+			<trans-unit id="merge.skipUncertain" resname="merge.skipUncertain">
+				<source>Leave out all uncertain people who are not decided. They are not added and not connected with their relatives.</source>
+			</trans-unit>
+			<trans-unit id="merge.apply" resname="merge.apply">
+				<source>Apply</source>
+			</trans-unit>
+			<trans-unit id="merge.loop" resname="merge.loop">
+				<source>The merge is not possible, because these people would become their own ancestors:</source>
+			</trans-unit>
+			<trans-unit id="merge.confirm" resname="merge.confirm">
+				<source>Merge into "%s" as described above</source>
+			</trans-unit>
+			<trans-unit id="merge.start" resname="merge.start">
+				<source>Merge</source>
+			</trans-unit>
+			<trans-unit id="merge.undecided" resname="merge.undecided">
+				<source>The merge can start when all uncertain people are decided. Still open: %s</source>
+			</trans-unit>
+			<trans-unit id="merge.nothing" resname="merge.nothing">
+				<source>There is nothing to merge.</source>
+			</trans-unit>
+			<trans-unit id="merge.view.uncertain" resname="merge.view.uncertain">
+				<source>Uncertain</source>
+			</trans-unit>
+			<trans-unit id="merge.view.certain" resname="merge.view.certain">
+				<source>Recognized</source>
+			</trans-unit>
+			<trans-unit id="merge.view.new" resname="merge.view.new">
+				<source>New</source>
+			</trans-unit>
+			<trans-unit id="merge.view.skipped" resname="merge.view.skipped">
+				<source>Left out</source>
+			</trans-unit>
+			<trans-unit id="merge.view.uncertain.description" resname="merge.view.uncertain.description">
+				<source>Is one of these people the same? If nobody fits, select "New person".</source>
+			</trans-unit>
+			<trans-unit id="merge.view.certain.description" resname="merge.view.certain.description">
+				<source>Ticked values are used. If a value is different, the value of the family tree is kept unless you tick it. New texts are added below the existing comment. (+) stands for a new person.</source>
+			</trans-unit>
+			<trans-unit id="merge.view.new.description" resname="merge.view.new.description">
+				<source>Nobody in the family tree is similar enough. If somebody exists nevertheless, select the person on the right.</source>
+			</trans-unit>
+			<trans-unit id="merge.view.skipped.description" resname="merge.view.skipped.description">
+				<source>These people are not merged. This includes people without name and relatives.</source>
+			</trans-unit>
+			<trans-unit id="merge.column.compared" resname="merge.column.compared">
+				<source>Family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.column.decision" resname="merge.column.decision">
+				<source>Decision</source>
+			</trans-unit>
+			<trans-unit id="merge.parents" resname="merge.parents">
+				<source>Parents</source>
+			</trans-unit>
+			<trans-unit id="merge.partners" resname="merge.partners">
+				<source>Partners</source>
+			</trans-unit>
+			<trans-unit id="merge.children" resname="merge.children">
+				<source>Children</source>
+			</trans-unit>
+			<trans-unit id="merge.save" resname="merge.save">
+				<source>Save decisions</source>
+			</trans-unit>
+			<trans-unit id="merge.saveNext" resname="merge.saveNext">
+				<source>Save and next page</source>
+			</trans-unit>
+			<trans-unit id="merge.previous" resname="merge.previous">
+				<source>Previous page</source>
+			</trans-unit>
+			<trans-unit id="merge.next" resname="merge.next">
+				<source>Next page</source>
+			</trans-unit>
+			<trans-unit id="merge.page" resname="merge.page">
+				<source>Page %1$s of %2$s</source>
+			</trans-unit>
+			<trans-unit id="merge.decision" resname="merge.decision">
+				<source>Decision</source>
+			</trans-unit>
+			<trans-unit id="merge.decision.new" resname="merge.decision.new">
+				<source>New person</source>
+			</trans-unit>
+			<trans-unit id="merge.decision.skip" resname="merge.decision.skip">
+				<source>Leave out</source>
+			</trans-unit>
+			<trans-unit id="merge.default.uncertain" resname="merge.default.uncertain">
+				<source>– Please decide –</source>
+			</trans-unit>
+			<trans-unit id="merge.default.certain" resname="merge.default.certain">
+				<source>Automatic</source>
+			</trans-unit>
+			<trans-unit id="merge.default.new" resname="merge.default.new">
+				<source>Automatic: new person</source>
+			</trans-unit>
+			<trans-unit id="merge.default.skipped" resname="merge.default.skipped">
+				<source>Automatic: leave out</source>
+			</trans-unit>
+			<trans-unit id="merge.same" resname="merge.same">
+				<source>Same person as #%1$s %2$s</source>
+			</trans-unit>
+			<trans-unit id="merge.other" resname="merge.other">
+				<source>Other person: name or number</source>
+			</trans-unit>
+			<trans-unit id="merge.refused" resname="merge.refused">
+				<source>The selected person does not exist or is already assigned to somebody else.</source>
+			</trans-unit>
+			<trans-unit id="merge.field.married" resname="merge.field.married">
+				<source>Married</source>
+			</trans-unit>
+			<trans-unit id="merge.field.divorced" resname="merge.field.divorced">
+				<source>Divorced</source>
+			</trans-unit>
+			<trans-unit id="match.for.decision" resname="match.for.decision">
+				<source>your decision</source>
+			</trans-unit>
+			<trans-unit id="error.tooManyFields" resname="error.tooManyFields">
+				<source>Not everything was transmitted, so nothing was saved. The PHP setting "max_input_vars" is too low.</source>
+			</trans-unit>
+			<trans-unit id="error.merge" resname="error.merge">
+				<source>Nothing was merged. %s</source>
+			</trans-unit>
+			<trans-unit id="table.changedPeople" resname="table.changedPeople">
+				<source>Changed people</source>
+			</trans-unit>
+			<trans-unit id="history.merged" resname="history.merged">
+				<source>merged</source>
+			</trans-unit>
+			<trans-unit id="undo.merge" resname="undo.merge">
+				<source>Values changed by the merge get their old content again.</source>
+			</trans-unit>
+			<trans-unit id="undo.kept" resname="undo.kept">
+				<source>These values were changed again after the merge. They stay as they are now.</source>
 			</trans-unit>
 		</body>
 	</file>

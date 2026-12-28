@@ -60,6 +60,12 @@
 		</f:else>
 	</f:if>
 
+	<f:if condition="{trees}">
+		<h2 class="mt-4"><f:translate key="{labels}merge.compare" /></h2>
+		<p><f:translate key="{labels}merge.compare.description" /></p>
+		<f:render partial="CompareForm" arguments="{id: id, upload: upload, trees: trees, selectedTree: selectedTree}" />
+	</f:if>
+
 	<f:render partial="Report" arguments="{messages: result.messages, withoutField: result.withoutField}" />
 
 	<f:if condition="{result.people}">

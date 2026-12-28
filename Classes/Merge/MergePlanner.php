@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Merge;
+
+use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\RecordDraft;
+use KBM\GyGedcom\Tree\FamilyTree;
+
+/**
+ * Selects what will be saved: the new people with their families and the values the user wants to have
+ */
+final class MergePlanner
+{
+    public function build(ImportPlan $plan, FamilyTree $tree, MatchResult $matches, Comparison $comparison): MergePlan
+    {
+        $known = array_map(static fn (PersonMatch $match): int => $match->uid, $matches->certain);
+        $included = $known + array_fill_keys($matches->new, 0);
+        $isIncluded = static fn (string $id): bool => isset($included[$id]);
+
+        $additions = new ImportPlan();
+        foreach ($matches->new as $id) {
+            $person = clone $plan->people[$id];
+            foreach (['father', 'mother'] as $role) {
+                if (!$isIncluded($person->getKey($role))) {
+                    unset($person->references[$role]);
+                }
+            }
+            $additions->people[$id] = $person;
+        }
+
+        $updates = $refused = [];
+        foreach ($comparison->changes as $changes) {
+            foreach ($changes as $change) {
+                if ($change->field === 'partner') {
+                    if (!$change->isTaken) {
+                        $refused[] = $change->draft;
+                    }
+                } elseif ($change->isTaken) {
+                    $updates[] = $change;
+                }
+            }
+        }
+        foreach ($comparison->newMarriages as $index) {
+            if (!in_array($plan->marriages[$index], $refused, true)) {
+                $additions->marriages[] = $plan->marriages[$index];
+            }
+        }
+        foreach ($comparison->newRelations as $index) {
+            $additions->relations[] = $plan->relations[$index];
+        }
+        $this->addUsedRecords($plan, $additions, $updates);
+
+        return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates));
+    }
+
+    /**
+     * Adds names, places and sources, but only those that will be used.
+     *
+     * @param list<Change> $updates
+     */
+    private function addUsedRecords(ImportPlan $plan, ImportPlan $additions, array $updates): void
+    {
+        $references = [];
+        foreach ([...$additions->people, ...$additions->marriages] as $draft) {
+            array_push($references, ...array_values($draft->references));
+        }
+        foreach ($updates as $change) {
+            $reference = $change->draft?->references[$change->field] ?? null;
+            if ($reference !== null) {
+                $references[] = ['table' => $reference['table'], 'keys' => $change->items ?: $reference['keys']];
+            }
+        }
+        foreach ($references as ['table' => $table, 'keys' => $keys]) {
+            foreach ($keys as $key) {
+                match ($table) {
+                    'person' => null,
+                    'location' => $additions->places[$key] = $plan->places[$key],
+                    'source' => $additions->sources[$key] = $plan->sources[$key],
+                    default => $additions->names[$table][$key] = true,
+                };
+            }
+        }
+    }
+
+    /**
+     * @param array<int|string, int> $known
+     * @return array{marriage:array<int|string, int>, furtherrelation:array<int|string, int>}
+     */
+    private function findPositions(FamilyTree $tree, array $known): array
+    {
+        $ids = array_flip($known);
+        $positions = ['marriage' => [], 'furtherrelation' => []];
+        foreach (['marriage' => [$tree->marriages, 'self', 'spouse'], 'furtherrelation' => [$tree->relations, 'rself', 'relation']] as $table => [$rows, $self, $other]) {
+            foreach ($rows as $row) {
+                foreach ([$self, $other] as $field) {
+                    $id = $ids[FamilyTree::getUid($row[$field])] ?? null;
+                    if ($id !== null) {
+                        $positions[$table][$id] = max($positions[$table][$id] ?? 0, (int)$row['sorting_' . $field]);
+                    }
+                }
+            }
+        }
+
+        return $positions;
+    }
+
+    /**
+     * New parents can make somebody their own ancestor. Lists of ancestors would never end then.
+     *
+     * @param array<int|string, int> $known
+     * @param list<Change> $updates
+     * @return list<string>
+     */
+    private function findLoop(FamilyTree $tree, array $known, ImportPlan $additions, array $updates): array
+    {
+        // People of the family tree have their uid as key here, new people "@" and their identifier.
+        $getKey = static fn (string $id): int|string => $known[$id] ?? '@' . $id;
+        $parents = [];
+        foreach ($tree->people as $uid => $person) {
+            $parents[$uid] = ['father' => FamilyTree::getUid($person['father']), 'mother' => FamilyTree::getUid($person['mother'])];
+        }
+        $starts = [];
+        foreach ($updates as $change) {
+            if (in_array($change->field, ['father', 'mother'], true) && $change->draft !== null) {
+                $parents[$change->uid][$change->field] = $getKey($change->draft->getKey($change->field));
+                $starts[] = $change->uid;
+            }
+        }
+        foreach ($additions->people as $id => $person) {
+            $parents['@' . $id] = array_map($getKey, array_filter([$person->getKey('father'), $person->getKey('mother')], static fn (string $key): bool => $key !== ''));
+        }
+
+        // A new loop contains at least one person of the family tree with a new parent.
+        foreach ($starts as $start) {
+            $children = [$start => null];
+            $next = [$start];
+            while ($next !== []) {
+                $current = array_pop($next);
+                foreach ($parents[$current] ?? [] as $parent) {
+                    if ($parent === $start) {
+                        $loop = [];
+                        for ($person = $current; $person !== null; $person = $children[$person]) {
+                            $loop[] = is_int($person) ? (string)$tree->people[$person]['label_name'] : $this->getName($additions->people[substr($person, 1)]);
+                        }
+
+                        return $loop;
+                    }
+                    if ($parent !== 0 && !array_key_exists($parent, $children)) {
+                        $children[$parent] = $current;
+                        $next[] = $parent;
+                    }
+                }
+            }
+        }
+
+        return [];
+    }
+
+    private function getName(RecordDraft $person): string
+    {
+        return trim($person->getKey('birth_name') . ', ' . implode(' ', $person->references['first_name']['keys'] ?? []), ', ');
+    }
+}

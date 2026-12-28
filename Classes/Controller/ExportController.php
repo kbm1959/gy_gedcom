@@ -11,6 +11,7 @@ use KBM\GyGedcom\Export\LivingAgeSetting;
 use KBM\GyGedcom\Export\ZipWriter;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use KBM\GyGedcom\Tree\FamilyTreeLoader;
+use KBM\GyGedcom\Tree\TreeKey;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
@@ -36,6 +37,7 @@ final class ExportController
         private readonly LivingAgeSetting $livingAgeSetting,
         private readonly FamilyTreeFinder $familyTreeFinder,
         private readonly FamilyTreeLoader $familyTreeLoader,
+        private readonly TreeKey $treeKey,
         private readonly GedcomExporter $gedcomExporter,
         private readonly ZipWriter $zipWriter
     ) {
@@ -59,7 +61,7 @@ final class ExportController
         }
 
         $options = $request->getMethod() === 'POST'
-            ? ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]))
+            ? ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]), $this->treeKey->get($tree['folders'][0]))
             : $this->getDefaultOptions($tree['folders'][0]);
         $result = $this->export($tree, $options);
 
@@ -80,7 +82,7 @@ final class ExportController
         if ($tree === null) {
             return new Response(null, 403);
         }
-        $options = ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]));
+        $options = ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]), $this->treeKey->get($tree['folders'][0]));
         $result = $this->export($tree, $options);
         $fileName = $this->getFileName($tree['title']);
         $stream = $this->streamFactory->createStream($result->content);
@@ -118,7 +120,8 @@ final class ExportController
 
         return new ExportOptions(
             livingAge: $this->livingAgeSetting->get($folder),
-            submitter: trim((string)$user['realName']) ?: (string)$user['username']
+            submitter: trim((string)$user['realName']) ?: (string)$user['username'],
+            treeKey: $this->treeKey->get($folder)
         );
     }
 

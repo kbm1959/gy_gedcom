@@ -1,0 +1,391 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Merge;
+
+use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\RecordDraft;
+use KBM\GyGedcom\Tree\FamilyTree;
+
+/**
+ * Finds what the file knows about people who are already in the family tree
+ *
+ * Data that is missing in the file or less exact there is no change, because a merge never deletes anything.
+ */
+final class RecordComparer
+{
+    private const EVENTS = ['birth', 'baptism', 'death', 'burial'];
+    /** Fields with exactly one value */
+    private const TEXTS = ['death_reason', 'address', 'email'];
+    /** Fields with several lines */
+    private const LINES = ['education', 'source_general', 'comment'];
+
+    private ImportPlan $plan;
+    private FamilyTree $tree;
+    private MatchResult $matches;
+    /** @var array<int|string, list<Change>> By identifier in the file */
+    private array $changes = [];
+    /** @var array<int|string, true> */
+    private array $newPeople = [];
+    /** @var array<int|string, true> People without a place in the family tree, so nothing can refer to them */
+    private array $missingPeople = [];
+    /** Record of the family tree that is compared now, and the record of the file */
+    private string $table = 'person';
+    private int $uid = 0;
+    private RecordDraft $draft;
+
+    public function __construct(
+        private readonly NameComparer $nameComparer,
+        private readonly PersonDescriber $personDescriber
+    ) {
+    }
+
+    public function compare(ImportPlan $plan, FamilyTree $tree, MatchResult $matches): Comparison
+    {
+        $this->plan = $plan;
+        $this->tree = $tree;
+        $this->matches = $matches;
+        $this->changes = [];
+        $this->newPeople = array_fill_keys($matches->new, true);
+        $this->missingPeople = array_fill_keys([...array_keys($matches->uncertain), ...$matches->empty, ...$matches->skipped], true);
+
+        foreach ($matches->certain as $id => $match) {
+            $this->changes[$id] = [];
+            $this->comparePerson($id, $plan->people[$id], $match->uid);
+        }
+
+        // This adds changes, so it has to happen first.
+        $newMarriages = $this->compareMarriages();
+
+        return new Comparison($this->changes, $newMarriages, $this->findNewRelations());
+    }
+
+    private function comparePerson(int|string $id, RecordDraft $draft, int $uid): void
+    {
+        $this->table = 'person';
+        $this->uid = $uid;
+        $this->draft = $draft;
+        $person = $this->tree->people[$uid];
+        $this->compareItems($id, 'title', $this->getTexts($draft, 'title'), $this->getNames('title', 'titles', $uid));
+        $this->compareGivenNames($id, $draft, $uid);
+        $this->compareText($id, 'birth_name', $draft->getKey('birth_name'), $this->tree->getName('surnames', $person['birth_name']));
+        $this->compareItems($id, 'name_suffix', $this->getTexts($draft, 'name_suffix'), [...$this->getNames('name_suffix', 'namesuffixes', $uid), ...$this->getNames('title_suffix', 'titlesuffixes', $uid)]);
+
+        $fileGender = (string)$draft->fields['gender'];
+        $treeGender = (string)$person['gender'];
+        if ($fileGender !== 'u' && $fileGender !== $treeGender) {
+            $this->addChange($id, 'gender', in_array($treeGender, ['', 'u'], true) ? ChangeKind::Addition : ChangeKind::Difference, $treeGender, $fileGender);
+        }
+        foreach (self::EVENTS as $event) {
+            $this->compareEvent($id, $event, $draft, $person);
+        }
+
+        $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
+        $this->comparePlace($id, 'city', $draft, $person);
+        $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
+        $this->compareText($id, 'denomination', $draft->getKey('denomination'), $this->tree->getName('denomination', $person['denomination']));
+        foreach (self::TEXTS as $field) {
+            $this->compareText($id, $field, (string)($draft->fields[$field] ?? ''), (string)$person[$field]);
+        }
+        foreach (['phone', 'mobile'] as $field) {
+            $number = (string)($draft->fields[$field] ?? '');
+            // The import guesses the kind of a number, so it may be in the other field.
+            if (!in_array($this->normalize($number), [$this->normalize((string)$person['phone']), $this->normalize((string)$person['mobile'])], true)) {
+                $this->compareText($id, $field, $number, (string)$person[$field]);
+            }
+        }
+        foreach (self::LINES as $field) {
+            $this->compareLines($id, $field, (string)($draft->fields[$field] ?? ''), (string)$person[$field]);
+        }
+        foreach (['father', 'mother'] as $role) {
+            $this->compareParent($id, $role, $draft->getKey($role), FamilyTree::getUid($person[$role]));
+        }
+    }
+
+    private function compareGivenNames(int|string $id, RecordDraft $draft, int $uid): void
+    {
+        $fileName = implode(' ', $draft->references['first_name']['keys'] ?? []);
+        $treeName = $this->tree->getLinkedNames('first_name', 'givennames', $uid);
+        $fileParts = $this->nameComparer->splitGivenName($fileName);
+        $treeParts = $this->nameComparer->splitGivenName($treeName);
+        if ($fileParts === [] || array_diff($fileParts, $treeParts) === []) {
+            return;
+        }
+        $this->addChange($id, 'first_name', match (true) {
+            $treeParts === [] => ChangeKind::Addition,
+            array_diff($treeParts, $fileParts) === [] => ChangeKind::MoreExact,
+            default => ChangeKind::Difference,
+        }, $treeName, $fileName);
+    }
+
+    /**
+     * @param array<string, mixed> $row Person or marriage of the family tree
+     */
+    private function compareEvent(int|string $id, string $event, RecordDraft $draft, array $row, string $detail = ''): void
+    {
+        $fileText = $this->personDescriber->formatDate($draft->fields, $event);
+        $treeText = $this->personDescriber->formatDate($row, $event);
+        if ($fileText !== '' && $fileText !== $treeText) {
+            $fileDate = EventDate::create($draft->fields, $event);
+            $treeDate = EventDate::create($row, $event);
+            $kind = match (true) {
+                $treeText === '' => ChangeKind::Addition,
+                $fileDate === null || $treeDate === null => $treeDate === null ? ChangeKind::MoreExact : null,
+                $fileDate->isMoreExactThan($treeDate) => ChangeKind::MoreExact,
+                $treeDate->isMoreExactThan($fileDate), $fileDate->isSameAs($treeDate) => null,
+                default => ChangeKind::Difference,
+            };
+            if ($kind !== null) {
+                $this->addChange($id, $event, $kind, $treeText, $fileText, $detail);
+            }
+        }
+        $this->comparePlace($id, $event . '_location', $draft, $row, $detail);
+        $titles = [];
+        foreach ($draft->references[$event . '_source']['keys'] ?? [] as $key) {
+            $titles[$key] = (string)$this->plan->sources[$key]->fields['source'];
+        }
+        $treeTitles = array_map(fn (int $uid): string => (string)($this->tree->sources[$uid]['source'] ?? ''), FamilyTree::getUids($row[$event . '_source']));
+        $this->compareItems($id, $event . '_source', $titles, $treeTitles, $detail);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function comparePlace(int|string $id, string $field, RecordDraft $draft, array $row, string $detail = ''): void
+    {
+        $filePlace = $this->getPlanPlace($draft->getKey($field));
+        $treePlace = $this->getTreePlaces($row[$field])[0] ?? '';
+        if ($filePlace !== '' && !$this->isSamePlace($filePlace, $treePlace)) {
+            $this->addChange($id, $field, $treePlace === '' ? ChangeKind::Addition : ChangeKind::Difference, $treePlace, $filePlace, $detail);
+        }
+    }
+
+    /**
+     * @param list<string> $treePlaces
+     */
+    private function compareLifeLocations(int|string $id, RecordDraft $draft, array $treePlaces): void
+    {
+        $new = [];
+        foreach ($draft->references['life_location']['keys'] ?? [] as $key) {
+            $place = $this->getPlanPlace($key);
+            if (array_filter($treePlaces, fn (string $other): bool => $this->isSamePlace($place, $other)) === []) {
+                $new[$key] = $place;
+            }
+        }
+        $this->compareItems($id, 'life_location', $new, $treePlaces);
+    }
+
+    /**
+     * Programs write a different number of parts, for example "Boston" and "Boston, Suffolk, MA, USA", or use other
+     * characters, for example "Washington D.C." and "Washington, DC".
+     */
+    private function isSamePlace(string $one, string $two): bool
+    {
+        return $this->normalize($one) === $this->normalize($two)
+            || $this->normalize(explode(',', $one)[0]) === $this->normalize(explode(',', $two)[0]);
+    }
+
+    private function getPlanPlace(string $key): string
+    {
+        return (string)($this->plan->places[$key]->fields['city'] ?? '');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getTreePlaces(mixed $value): array
+    {
+        $places = [];
+        foreach (FamilyTree::getUids($value) as $uid) {
+            $location = $this->tree->locations[$uid] ?? [];
+            $places[] = (string)($location['city'] ?? '') ?: (string)($location['region_name'] ?? '') ?: (string)($location['country_name'] ?? '');
+        }
+
+        return $places;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getNames(string $field, string $table, int $uid): array
+    {
+        return array_map(fn (int $nameUid): string => $this->tree->names[$table][$nameUid] ?? '', $this->tree->links[$field][$uid] ?? []);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getTreeNames(string $table, mixed $value): array
+    {
+        return array_map(fn (int $uid): string => $this->tree->names[$table][$uid] ?? '', FamilyTree::getUids($value));
+    }
+
+    private function compareText(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void
+    {
+        if ($this->normalize($fileText) !== '' && $this->normalize($fileText) !== $this->normalize($treeText)) {
+            $this->addChange($id, $field, trim($treeText) === '' ? ChangeKind::Addition : ChangeKind::Difference, $treeText, $fileText, $detail);
+        }
+    }
+
+    /**
+     * Compares fields that can have several values. Values that are missing in the family tree are added.
+     *
+     * @param array<int|string, string> $fileItems Texts by key in the import plan
+     * @param list<string> $treeItems
+     */
+    private function compareItems(int|string $id, string $field, array $fileItems, array $treeItems, string $detail = ''): void
+    {
+        $known = array_map($this->normalize(...), $treeItems);
+        $new = array_filter($fileItems, fn (string $item): bool => $this->normalize($item) !== '' && !in_array($this->normalize($item), $known, true));
+        if ($new !== []) {
+            $this->addChange($id, $field, ChangeKind::Addition, implode(', ', $treeItems), implode(', ', $new), $detail, array_map(strval(...), array_keys($new)));
+        }
+    }
+
+    /**
+     * @return array<int|string, string> Names of the file, which are their own key
+     */
+    private function getTexts(RecordDraft $draft, string $field): array
+    {
+        $names = $draft->references[$field]['keys'] ?? [];
+
+        return array_combine($names, $names);
+    }
+
+    private function compareLines(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void
+    {
+        $known = $this->normalize($treeText);
+        $new = array_filter(
+            preg_split('/\R/u', $fileText) ?: [],
+            fn (string $line): bool => $this->normalize($line) !== '' && !str_contains($known, $this->normalize($line))
+        );
+        if ($new !== []) {
+            $this->addChange($id, $field, ChangeKind::Addition, '', implode("\n", $new), $detail, [], implode("\n", $new));
+        }
+    }
+
+    /**
+     * Leaves only letters and numbers, so different spaces, commas or accents are no change.
+     */
+    private function normalize(string $text): string
+    {
+        return preg_replace('/[^a-z0-9]+/', '', $this->nameComparer->fold($text)) ?? '';
+    }
+
+    private function compareParent(int|string $id, string $role, string $parent, int $treeParent): void
+    {
+        if ($parent === '' || isset($this->missingPeople[$parent])) {
+            // The user leaves the parent out or has to decide about them first.
+            return;
+        }
+        $match = $this->matches->certain[$parent] ?? null;
+        if ($match?->uid === $treeParent) {
+            return;
+        }
+        $hasParent = isset($this->tree->people[$treeParent]);
+        $this->addChange($id, $role, $hasParent ? ChangeKind::Difference : ChangeKind::Addition, $hasParent ? $this->getTreeName($treeParent) : '', $this->getPlanName($parent));
+    }
+
+    /**
+     * @return list<int> Numbers of the marriages that are not in the family tree
+     */
+    private function compareMarriages(): array
+    {
+        $marriages = [];
+        foreach ($this->tree->marriages as $marriage) {
+            $marriages[$this->getPairKey(FamilyTree::getUid($marriage['self']), FamilyTree::getUid($marriage['spouse']))] ??= $marriage;
+        }
+        $new = [];
+        foreach ($this->plan->marriages as $index => $draft) {
+            $self = $draft->getKey('self');
+            $spouse = $draft->getKey('spouse');
+            if (isset($this->missingPeople[$self]) || isset($this->missingPeople[$spouse])) {
+                continue;
+            }
+            $selfMatch = $this->matches->certain[$self] ?? null;
+            $spouseMatch = $this->matches->certain[$spouse] ?? null;
+            $marriage = $selfMatch === null || $spouseMatch === null ? null : $marriages[$this->getPairKey($selfMatch->uid, $spouseMatch->uid)] ?? null;
+            if ($marriage === null) {
+                $new[] = $index;
+                if ($selfMatch !== null || $spouseMatch !== null) {
+                    [$person, $partner] = $selfMatch !== null ? [$self, $spouse] : [$spouse, $self];
+                    $this->changes[$person][] = new Change('n' . $index, 'partner', ChangeKind::Addition, '', $this->getPlanName($partner), draft: $draft);
+                }
+                continue;
+            }
+            $this->table = 'marriage';
+            $this->uid = (int)$marriage['uid'];
+            $this->draft = $draft;
+            $partner = $this->getPlanName($spouse);
+            foreach (['married', 'divorced'] as $field) {
+                if ((int)$draft->fields[$field] === 1 && (int)$marriage[$field] === 0) {
+                    $this->addChange($self, $field, ChangeKind::Addition, '', '✓', $partner);
+                }
+            }
+            foreach (['marriage', 'divorce'] as $event) {
+                $this->compareEvent($self, $event, $draft, $marriage, $partner);
+            }
+            foreach (['m_marriage_name', 'f_marriage_name'] as $field) {
+                $this->compareText($self, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
+            }
+            $this->compareLines($self, 'm_comment', (string)($draft->fields['m_comment'] ?? ''), (string)$marriage['m_comment'], $partner);
+        }
+
+        return $new;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function findNewRelations(): array
+    {
+        $known = [];
+        foreach ($this->tree->relations as $relation) {
+            $known[$this->getPairKey(FamilyTree::getUid($relation['rself']), FamilyTree::getUid($relation['relation']))] = true;
+        }
+        $new = [];
+        foreach ($this->plan->relations as $index => $draft) {
+            $uids = [];
+            foreach (['rself', 'relation'] as $field) {
+                $id = $draft->getKey($field);
+                if (isset($this->missingPeople[$id])) {
+                    continue 2;
+                }
+                $uids[] = ($this->matches->certain[$id] ?? null)?->uid ?? 0;
+            }
+            if (in_array(0, $uids, true) || !isset($known[$this->getPairKey(...$uids)])) {
+                $new[] = $index;
+            }
+        }
+
+        return $new;
+    }
+
+    private function getPairKey(int $one, int $two): string
+    {
+        return min($one, $two) . '-' . max($one, $two);
+    }
+
+    private function getTreeName(int $uid): string
+    {
+        return trim($this->tree->getLinkedNames('first_name', 'givennames', $uid) . ' ' . $this->tree->getName('surnames', $this->tree->people[$uid]['birth_name'])) ?: '#' . $uid;
+    }
+
+    private function getPlanName(string $id): string
+    {
+        $person = $this->plan->people[$id];
+        $name = trim(implode(' ', $person->references['first_name']['keys'] ?? []) . ' ' . $person->getKey('birth_name')) ?: '@' . $id . '@';
+
+        return isset($this->newPeople[$id]) ? $name . ' (+)' : $name;
+    }
+
+    /**
+     * @param list<string> $items
+     */
+    private function addChange(int|string $id, string $field, ChangeKind $kind, string $treeValue, string $fileValue, string $detail = '', array $items = [], string $text = ''): void
+    {
+        $key = $this->table === 'marriage' ? 'm' . $this->uid . '-' . $field : $field;
+        $this->changes[$id][] = new Change($key, $field, $kind, $treeValue, $fileValue, $detail, $this->table, $this->uid, $this->draft, $items, $text);
+    }
+}

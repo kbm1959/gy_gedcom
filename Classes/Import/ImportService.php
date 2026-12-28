@@ -21,7 +21,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 final class ImportService
 {
     private const TAG_LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang_tags.xlf:';
-    private const LABEL_UNKNOWN = 'LLL:EXT:genealogy/Resources/Private/Language/locallang.xlf:tx_genealogy_domain_model.unknown';
+    public const LABEL_UNKNOWN = 'LLL:EXT:genealogy/Resources/Private/Language/locallang.xlf:tx_genealogy_domain_model.unknown';
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,

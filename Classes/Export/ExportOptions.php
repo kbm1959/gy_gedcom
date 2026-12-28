@@ -18,6 +18,7 @@ final class ExportOptions
      * @param int $livingAge People without any sign of their death are living if they were born at most this number of years ago
      * @param bool $withContacts Phone numbers, email addresses and the addresses of living people
      * @param bool $withPhotos Photos and other files, which are packed into a ZIP file together with the GEDCOM file
+     * @param string $treeKey See TreeKey, empty to write no reference numbers
      */
     public function __construct(
         public readonly GedcomVersion $version = GedcomVersion::V551,
@@ -25,7 +26,8 @@ final class ExportOptions
         public readonly int $livingAge = self::DEFAULT_LIVING_AGE,
         public readonly bool $withContacts = false,
         public readonly string $submitter = '',
-        public readonly bool $withPhotos = false
+        public readonly bool $withPhotos = false,
+        public readonly string $treeKey = ''
     ) {
     }
 
@@ -35,7 +37,7 @@ final class ExportOptions
      * @param array<string, mixed> $data
      * @param int $defaultLivingAge Maximum age configured for the family tree
      */
-    public static function fromForm(array $data, int $defaultLivingAge = self::DEFAULT_LIVING_AGE): self
+    public static function fromForm(array $data, int $defaultLivingAge = self::DEFAULT_LIVING_AGE, string $treeKey = ''): self
     {
         $text = static fn (string $key): string => is_string($data[$key] ?? null) ? trim($data[$key]) : '';
         $livingAge = (int)$text('livingAge');
@@ -46,7 +48,8 @@ final class ExportOptions
             $livingAge > 0 ? min($livingAge, 200) : $defaultLivingAge,
             $text('withContacts') === '1',
             mb_substr($text('submitter'), 0, 60),
-            $text('withPhotos') === '1'
+            $text('withPhotos') === '1',
+            $treeKey
         );
     }
 }

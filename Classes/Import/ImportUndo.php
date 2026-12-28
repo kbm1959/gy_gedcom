@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Import;
 
 use Doctrine\DBAL\ArrayParameterType;
+use KBM\GyGedcom\Merge\MergeUndo;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use Psr\Log\LoggerInterface;
@@ -50,6 +51,7 @@ final class ImportUndo
         private readonly ImportRepository $importRepository,
         private readonly ImportTargets $importTargets,
         private readonly PhotoStorage $photoStorage,
+        private readonly MergeUndo $mergeUndo,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -73,12 +75,22 @@ final class ImportUndo
      * Finds changes since the import that would get lost or lose their connection.
      *
      * @param Import $import
-     * @return array{changed:list<string>, changedCount:int, connectedCount:int} Labels of changed people, their number and
-     *     the number of other people whose parents were imported
+     * @return array{changed:list<string>, changedCount:int, connectedCount:int, kept:list<array{label:string, field:string}>} Labels of
+     *     changed people, their number, the number of other people whose parents were imported and the fields changed by a
+     *     merge that can not be restored
      */
     public function findChanges(array $import): array
     {
         $imported = array_flip($import['records']['person'] ?? []);
+        $updates = $import['records']['updates'] ?? [];
+        $kept = $this->mergeUndo->findKept($updates);
+        // These people get their old parents back.
+        $restored = [];
+        foreach ($updates as $update) {
+            if ($update['table'] === 'person' && array_intersect(['father', 'mother'], array_column($update['values'], 'field')) !== []) {
+                $restored[$update['uid']] = true;
+            }
+        }
         $changed = [];
         $connected = 0;
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
@@ -88,12 +100,12 @@ final class ImportUndo
                 if ((int)$row['tstamp'] > $import['crdate']) {
                     $changed[] = (string)$row['label_name'];
                 }
-            } elseif (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])])) {
+            } elseif (!isset($restored[(int)$row['uid']]) && (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])]))) {
                 $connected++;
             }
         }
 
-        return ['changed' => array_slice($changed, 0, self::MAX_EXAMPLES), 'changedCount' => count($changed), 'connectedCount' => $connected];
+        return ['changed' => array_slice($changed, 0, self::MAX_EXAMPLES), 'changedCount' => count($changed), 'connectedCount' => $connected, 'kept' => $kept];
     }
 
     /**
@@ -119,6 +131,7 @@ final class ImportUndo
                 $this->deleteConnected($table, $fields, array_flip($people));
             }
             $this->deletePhotos($people);
+            $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
 
             $sharedTables = array_intersect_key($records, self::SHARED_TABLES + self::LINK_TABLES);
             foreach ($sharedTables as $table => $uids) {

@@ -25,7 +25,9 @@ use KBM\GyGedcom\Tree\FamilyTree;
 final class GedcomExporter
 {
     public const PROGRAM = 'GY_GEDCOM';
-    private const PROGRAM_VERSION = '0.4.0';
+    /** Reference number of a person: key of the family tree and uid. Most programs keep it, so the person can be recognized later. */
+    public const REFERENCE_PATTERN = '/^GY([0-9a-f]{8})-(\d{1,10})$/';
+    private const PROGRAM_VERSION = '0.6.0';
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
     private const PHOTO_FOLDER = 'media/';
@@ -208,6 +210,9 @@ final class GedcomExporter
                 $this->addPersonSources($record, $person);
                 $this->addText($record, 'NOTE', $person['comment']);
                 $this->addPhotos($record, $uid);
+            }
+            if ($this->options->treeKey !== '') {
+                $record->add('REFN', 'GY' . $this->options->treeKey . '-' . $uid)->add('TYPE', self::PROGRAM);
             }
             $records[] = $record;
         }

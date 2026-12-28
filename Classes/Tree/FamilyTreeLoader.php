@@ -11,7 +11,7 @@ use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
- * Reads a whole family tree with a few queries. Hidden and deleted records are left out.
+ * Reads a whole family tree with a few queries. Deleted records are left out.
  */
 final class FamilyTreeLoader
 {
@@ -44,15 +44,16 @@ final class FamilyTreeLoader
 
     /**
      * @param non-empty-list<int> $folders
+     * @param bool $withHidden Whether hidden people, marriages and relations are included
      */
-    public function load(array $folders): FamilyTree
+    public function load(array $folders, bool $withHidden = false): FamilyTree
     {
-        $people = $this->loadPeople($folders);
+        $people = $this->loadPeople($folders, $withHidden);
 
         return new FamilyTree(
             $people,
-            $this->loadBetweenPeople('marriage', 'self', 'spouse', $people),
-            $this->loadBetweenPeople('furtherrelation', 'rself', 'relation', $people),
+            $this->loadBetweenPeople('marriage', 'self', 'spouse', $people, $withHidden),
+            $this->loadBetweenPeople('furtherrelation', 'rself', 'relation', $people, $withHidden),
             $this->loadLocations(),
             $this->loadSources(),
             array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS))),
@@ -66,10 +67,9 @@ final class FamilyTreeLoader
      * @param list<int> $folders
      * @return array<int, array<string, mixed>>
      */
-    private function loadPeople(array $folders): array
+    private function loadPeople(array $folders, bool $withHidden): array
     {
-        // The default restrictions leave out hidden records.
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'person');
+        $queryBuilder = $this->createQueryBuilder('person', $withHidden);
         $queryBuilder
             ->select('*')
             ->from(self::PREFIX . 'person')
@@ -106,9 +106,9 @@ final class FamilyTreeLoader
      * @param array<int, array<string, mixed>> $people
      * @return array<int, array<string, mixed>>
      */
-    private function loadBetweenPeople(string $table, string $fieldOne, string $fieldTwo, array $people): array
+    private function loadBetweenPeople(string $table, string $fieldOne, string $fieldTwo, array $people, bool $withHidden): array
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . $table);
+        $queryBuilder = $this->createQueryBuilder($table, $withHidden);
         $queryBuilder->select('*')->from(self::PREFIX . $table)->where($queryBuilder->expr()->in('sys_language_uid', [0, -1]))->orderBy('uid');
 
         return array_filter(
@@ -171,10 +171,13 @@ final class FamilyTreeLoader
         return $links;
     }
 
-    private function createQueryBuilder(string $table): QueryBuilder
+    private function createQueryBuilder(string $table, bool $withHidden = true): QueryBuilder
     {
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . $table);
-        $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
+        // The default restrictions leave out hidden records.
+        if ($withHidden) {
+            $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
+        }
 
         return $queryBuilder;
     }

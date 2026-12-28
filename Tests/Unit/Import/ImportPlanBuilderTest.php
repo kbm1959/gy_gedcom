@@ -77,6 +77,14 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(['SOUR.AUTH', 'INDI.NAME.NICK', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG', 'INDI.DEAT'], array_column($plan->withoutField, 'path'));
     }
 
+    public function testRedundantTypesAreNoComment(): void
+    {
+        $plan = $this->plan("0 @I1@ INDI\n1 NAME Anna /Muster/\n2 TYPE birth\n1 NOTE text\n2 _NSTY Y\n0 @I2@ INDI\n1 NAME Eva /Muster/\n2 TYPE immigrant");
+
+        self::assertSame('text', $plan->people['I1']->fields['comment']);
+        self::assertStringContainsString('immigrant', (string)$plan->people['I2']->fields['comment']);
+    }
+
     #[DataProvider('titles')]
     public function testTitleIsNotAFirstName(string $name, string $title, string $expected): void
     {

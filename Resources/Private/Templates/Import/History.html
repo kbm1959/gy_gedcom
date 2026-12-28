@@ -18,7 +18,7 @@
 								<td class="col-word-break">{import.file_name}</td>
 								<td>{import.tree}</td>
 								<td>{import.report.counts.person}</td>
-								<td><f:translate key="{labels}history.{f:if(condition: import.undone_at, then: 'undone', else: 'imported')}" /></td>
+								<td><f:translate key="{labels}history.{f:if(condition: import.undone_at, then: 'undone', else: '{f:if(condition: import.report.isMerge, then: \'merged\', else: \'imported\')}')}" /></td>
 								<td><f:be.link route="gy_gedcom.show" parameters="{id: id, import: import.uid}" class="btn btn-default btn-sm"><f:translate key="{labels}history.details" /></f:be.link></td>
 							</tr>
 						</f:for>

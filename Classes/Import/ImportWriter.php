@@ -112,25 +112,49 @@ final class ImportWriter
     /**
      * @param string $unknown Text for unknown parts of the label of a person
      * @param array<string, int> $files Uids of the saved photos by key of the plan
+     * @param array<int|string, int> $knownPeople Uids of people who already exist and to whom new records may refer
+     * @param array<string, array<int|string, int>> $positions Last position of the marriages and relations these people
+     *     have, by table and key
+     * @param bool $useSimilarPlaces Whether an existing place is used if it only tells more than the one in the file
      * @return array<string, array<int|string, int>> Uids of the new records by table and key. People have their
      *     identifier in the file as key.
      */
-    public function write(ImportPlan $plan, int $folder, int $dataFolder, string $unknown, array $files = []): array
+    public function write(
+        ImportPlan $plan,
+        int $folder,
+        int $dataFolder,
+        string $unknown,
+        array $files = [],
+        array $knownPeople = [],
+        array $positions = [],
+        bool $useSimilarPlaces = false
+    ): array
     {
         $this->connection = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person');
         $this->now = $GLOBALS['EXEC_TIME'];
-        $this->uids = $this->created = [];
+        $this->uids = ['person' => $knownPeople];
+        $this->created = [];
 
         foreach ($plan->names as $table => $names) {
             $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder);
         }
-        $this->writePlaces($plan->places, $dataFolder);
+        $this->writePlaces($plan->places, $dataFolder, $useSimilarPlaces);
         $this->writeSources($plan->sources, $dataFolder);
         $this->writePeople($plan, $folder, $unknown, $files);
-        $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', 'sorting_self', 'sorting_spouse');
-        $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', 'sorting_rself', 'sorting_relation');
+        $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
+        $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
 
         return $this->created;
+    }
+
+    /**
+     * Returns the uids of all records the last plan refers to, whether they are new or not.
+     *
+     * @return array<string, array<int|string, int>> By table and key
+     */
+    public function getUids(): array
+    {
+        return $this->uids;
     }
 
     /**
@@ -156,15 +180,39 @@ final class ImportWriter
     /**
      * @param array<string, RecordDraft> $places
      */
-    private function writePlaces(array $places, int $dataFolder): void
+    private function writePlaces(array $places, int $dataFolder, bool $useSimilar): void
     {
         $existing = [];
-        foreach ($this->fetch('location', $dataFolder) as $row) {
+        $rows = $this->fetch('location', $dataFolder);
+        foreach ($rows as $row) {
             $existing[implode('|', [trim((string)$row['city']), (int)$row['zip'], (int)$row['country'], (int)$row['region']])] ??= (int)$row['uid'];
         }
         foreach ($places as $key => $place) {
-            $this->uids['location'][$key] = $existing[$key] ?? $this->create('location', $dataFolder, $key, $place->fields);
+            $this->uids['location'][$key] = $existing[$key]
+                ?? ($useSimilar ? $this->findSimilarPlace($rows, $place) : null)
+                ?? $this->create('location', $dataFolder, $key, $place->fields);
         }
+    }
+
+    /**
+     * Returns the only place with this name whose zip code, country and region are the same or not known in the file.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private function findSimilarPlace(array $rows, RecordDraft $place): ?int
+    {
+        $similar = [];
+        foreach ($rows as $row) {
+            $isSimilar = trim((string)$row['city']) !== '' && trim((string)$row['city']) === $place->fields['city'];
+            foreach (['zip', 'country', 'region'] as $field) {
+                $isSimilar = $isSimilar && in_array((int)($place->fields[$field] ?? 0), [0, (int)$row[$field]], true);
+            }
+            if ($isSimilar) {
+                $similar[] = (int)$row['uid'];
+            }
+        }
+
+        return count($similar) === 1 ? $similar[0] : null;
     }
 
     /**
@@ -195,9 +243,12 @@ final class ImportWriter
         foreach ($photos as $id => $photosOfPerson) {
             $numbers[$id] = array_count_values(array_column($photosOfPerson, 'field'));
         }
-        foreach (['partners' => [$plan->marriages, 'self'], 'relation' => [$plan->relations, 'rself']] as $field => [$drafts, $self]) {
+        // Both people have the marriage or relation in their list.
+        foreach (['partners' => [$plan->marriages, 'self', 'spouse'], 'relation' => [$plan->relations, 'rself', 'relation']] as $field => [$drafts, $self, $other]) {
             foreach ($drafts as $draft) {
-                $numbers[$draft->getKey($self)][$field] = ($numbers[$draft->getKey($self)][$field] ?? 0) + 1;
+                foreach ([$draft->getKey($self), $draft->getKey($other)] as $id) {
+                    $numbers[$id][$field] = ($numbers[$id][$field] ?? 0) + 1;
+                }
             }
         }
 
@@ -208,7 +259,7 @@ final class ImportWriter
             foreach (self::LINK_TABLES as $field => $table) {
                 $row[$field] = count($this->resolve($person, $field));
             }
-            $row['label_name'] = $this->buildLabel($person, $unknown);
+            $row['label_name'] = PersonLabel::build($person->getKey('birth_name'), implode(' ', $person->references['first_name']['keys'] ?? []), $person->fields, $unknown);
             $uid = $this->uids['person'][$id] = $this->create('person', $folder, (string)$id, [...$row, ...$numbers[$id] ?? []]);
             $this->writePhotos($uid, $folder, $photos[$id] ?? [], $files);
 
@@ -270,14 +321,14 @@ final class ImportWriter
 
     /**
      * @param list<RecordDraft> $drafts
+     * @param array<int|string, int> $sorting Last position of each person
      */
-    private function writeRelations(string $table, array $drafts, int $dataFolder, string $self, string $other, string $sortingSelf, string $sortingOther): void
+    private function writeRelations(string $table, array $drafts, int $dataFolder, string $self, string $other, array $sorting): void
     {
-        $sorting = [];
         foreach ($drafts as $index => $draft) {
             $row = $this->buildRow($table, $draft);
-            $row[$sortingSelf] = $sorting[$draft->getKey($self)] = ($sorting[$draft->getKey($self)] ?? 0) + 1;
-            $row[$sortingOther] = $sorting[$draft->getKey($other)] = ($sorting[$draft->getKey($other)] ?? 0) + 1;
+            $row['sorting_' . $self] = $sorting[$draft->getKey($self)] = ($sorting[$draft->getKey($self)] ?? 0) + 1;
+            $row['sorting_' . $other] = $sorting[$draft->getKey($other)] = ($sorting[$draft->getKey($other)] ?? 0) + 1;
             $this->create($table, $dataFolder, (string)$index, $row);
         }
     }
@@ -325,7 +376,7 @@ final class ImportWriter
                 $next = null;
                 foreach (['father', 'mother'] as $role) {
                     $parent = $people[$current]->getKey($role);
-                    if ($parent !== '' && !isset($sorted[$parent])) {
+                    if (isset($people[$parent]) && !isset($sorted[$parent])) {
                         $next = $parent;
                         break;
                     }
@@ -342,29 +393,6 @@ final class ImportWriter
         }
 
         return array_keys($sorted);
-    }
-
-    /**
-     * Builds the same label as the extension genealogy, for example "Muster, Anna Maria (01.02.1803)".
-     */
-    private function buildLabel(RecordDraft $person, string $unknown): string
-    {
-        $day = (int)($person->fields['birth_day'] ?? 0);
-        $month = (int)($person->fields['birth_month'] ?? 0);
-        $year = (int)($person->fields['birth_year'] ?? 0);
-        $date = $day + $month + $year === 0 ? $unknown : sprintf(
-            '%s.%s.%s',
-            $day === 0 ? 'xx' : sprintf('%02d', $day),
-            $month === 0 ? 'xx' : sprintf('%02d', $month),
-            $year === 0 ? 'xxxx' : ($day > 0 && $month > 0 ? sprintf('%04d', $year) : $year)
-        );
-
-        return mb_substr(sprintf(
-            '%s, %s (%s)',
-            $person->getKey('birth_name') ?: $unknown,
-            implode(' ', $person->references['first_name']['keys'] ?? []) ?: $unknown,
-            $date
-        ), 0, 255);
     }
 
     /**

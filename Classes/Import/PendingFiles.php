@@ -16,6 +16,7 @@ final class PendingFiles
     private const MAX_AGE = 86400;
     private const NAME_SUFFIX = '.name';
     private const CLAIMED_SUFFIX = '.claimed';
+    private const STATE_SUFFIX = '.state-';
 
     /**
      * Stores a file and returns its token. A user has only one file, the previous one is removed.
@@ -39,13 +40,33 @@ final class PendingFiles
     }
 
     /**
+     * Returns the path of a file that stays available.
+     *
+     * @return array{name:string, path:string}|null
+     */
+    public function find(int $userUid, string $token): ?array
+    {
+        $path = $this->getPath($userUid, $token);
+        if (!$this->isToken($token) || !is_file($path)) {
+            return null;
+        }
+
+        return ['name' => (string)@file_get_contents($path . self::NAME_SUFFIX), 'path' => $path];
+    }
+
+    private function isToken(string $token): bool
+    {
+        return preg_match('/^[0-9a-f]{40}$/', $token) === 1;
+    }
+
+    /**
      * Reserves a file, so it can not be imported twice by a double click. The caller has to delete it.
      *
      * @return array{name:string, path:string}|null
      */
     public function claim(int $userUid, string $token): ?array
     {
-        if (preg_match('/^[0-9a-f]{40}$/', $token) !== 1) {
+        if (!$this->isToken($token)) {
             return null;
         }
         $path = $this->getPath($userUid, $token);
@@ -56,6 +77,48 @@ final class PendingFiles
         @unlink($path . self::NAME_SUFFIX);
 
         return ['name' => $name, 'path' => $path . self::CLAIMED_SUFFIX];
+    }
+
+    /**
+     * Makes a reserved file available again.
+     *
+     * @param array{name:string, path:string} $file Result of {@see self::claim()}
+     */
+    public function release(array $file): void
+    {
+        $path = substr($file['path'], 0, -strlen(self::CLAIMED_SUFFIX));
+        if (@rename($file['path'], $path)) {
+            GeneralUtility::writeFile($path . self::NAME_SUFFIX, $file['name']);
+        }
+    }
+
+    /**
+     * Returns data that was saved for a file, for example the decisions of the user.
+     */
+    public function readState(int $userUid, string $token, string $name): string
+    {
+        return $this->isToken($token) ? (string)@file_get_contents($this->getPath($userUid, $token) . self::STATE_SUFFIX . $name) : '';
+    }
+
+    /**
+     * Saves data for a file. The file is kept for another day.
+     *
+     * @return bool False if the file does not exist any more, for example because the user selected another one
+     */
+    public function writeState(int $userUid, string $token, string $name, string $data): bool
+    {
+        $path = $this->getPath($userUid, $token);
+        if (!$this->isToken($token) || !is_file($path)) {
+            return false;
+        }
+        if (!GeneralUtility::writeFile($path . self::STATE_SUFFIX . $name, $data)) {
+            throw new \RuntimeException('The decisions could not be saved.', 1798560004);
+        }
+        foreach (glob($path . '*') ?: [] as $file) {
+            @touch($file);
+        }
+
+        return true;
     }
 
     /**

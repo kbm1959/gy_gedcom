@@ -1,0 +1,13 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+<form action="{f:be.uri(route: 'gy_gedcom.compare', parameters: '{id: id}')}" method="post">
+	<input type="hidden" name="upload" value="{upload}">
+	<div class="form-group">
+		<label class="form-label" for="gy-tree"><f:translate key="{labels}merge.tree" /></label>
+		<select class="form-select" id="gy-tree" name="tree">
+			<f:for each="{trees}" as="title" key="uid"><option value="{uid}"{f:if(condition: '{uid} == {selectedTree}', then: ' selected')}>{title}</option></f:for>
+		</select>
+	</div>
+	<button class="btn btn-default"><f:translate key="{labels}merge.compareStart" /></button>
+</form>
+</html>

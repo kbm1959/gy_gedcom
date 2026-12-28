@@ -1,0 +1,169 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+	<f:render partial="Tabs" arguments="{active: 'import', id: id}" />
+	<h1><f:translate key="{labels}merge.title" arguments="{0: fileName, 1: tree}" /></h1>
+	<p><strong><f:translate key="{labels}merge.nothingSaved" /></strong> <f:translate key="{labels}merge.keep" /></p>
+
+	<f:if condition="{isChanged}">
+		<div class="alert alert-warning" role="alert">
+			<f:translate key="{labels}merge.changed" />
+			<f:if condition="{changed}">
+				<ul class="mb-0"><f:for each="{changed}" as="name"><li>{name}</li></f:for><f:if condition="{changedCount} > {changed -> f:count()}"><li>…</li></f:if></ul>
+			</f:if>
+		</div>
+	</f:if>
+
+	<f:render section="Plan" arguments="{_all}" />
+
+	<ul class="nav nav-tabs mt-4 mb-3">
+		<f:for each="{view.counts}" as="count" key="name">
+			<li class="nav-item">
+				<f:be.link route="gy_gedcom.compare" parameters="{id: id, upload: upload, tree: folder, view: name}" class="nav-link{f:if(condition: '{name} == {view.name}', then: ' active')}"><f:translate key="{labels}merge.view.{name}" /> ({count})</f:be.link>
+			</li>
+		</f:for>
+	</ul>
+	<p><f:translate key="{labels}merge.view.{view.name}.description" /></p>
+
+	<f:if condition="{view.rows}">
+		<datalist id="gy-people"><f:for each="{suggestions}" as="name" key="uid"><option value="#{uid} {name}"></option></f:for></datalist>
+		<form action="{f:be.uri(route: 'gy_gedcom.decide', parameters: '{id: id, view: view.name, page: view.page}')}" method="post">
+			<input type="hidden" name="upload" value="{upload}">
+			<input type="hidden" name="tree" value="{folder}">
+			<div class="table-fit">
+				<table class="table">
+					<thead><tr><f:for each="{0: 'person', 1: 'compared', 2: 'decision'}" as="column"><th><f:translate key="{labels}merge.column.{column}" /></th></f:for></tr></thead>
+					<tbody>
+						<f:for each="{view.rows}" as="row" iteration="iterator">
+							<tr>
+								<td class="col-word-break"><f:render section="Person" arguments="{person: row.person, mark: '@{row.person.id}@', labels: labels}" /></td>
+								<td class="col-word-break">
+									<f:for each="{row.candidates}" as="candidate">
+										<div class="mb-2">
+											<f:render section="Person" arguments="{person: candidate.other, mark: '#{candidate.other.id}', labels: labels}" />
+											<f:render section="Reasons" arguments="{match: candidate.match, labels: labels}" />
+										</div>
+									</f:for>
+									<f:if condition="{row.match}">
+										<f:render section="Person" arguments="{person: row.other, mark: '#{row.other.id}', labels: labels}" />
+										<f:render section="Reasons" arguments="{match: row.match, labels: labels}" />
+										<f:render section="Changes" arguments="{changes: row.changes, index: iterator.index, labels: labels}" />
+									</f:if>
+								</td>
+								<td><f:render section="Decision" arguments="{row: row, index: iterator.index, view: view, labels: labels}" /></td>
+							</tr>
+						</f:for>
+					</tbody>
+				</table>
+			</div>
+			<input type="hidden" name="isComplete" value="1">
+			<button class="btn btn-primary"><f:translate key="{labels}merge.save" /></button>
+			<f:if condition="{view.page} < {view.pageCount} && {view.name} != 'uncertain'"><button class="btn btn-default" name="next" value="1"><f:translate key="{labels}merge.saveNext" /></button></f:if>
+		</form>
+		<f:if condition="{view.pageCount} > 1">
+			<p class="mt-3">
+				<f:if condition="{view.page} > 1"><f:be.link route="gy_gedcom.compare" parameters="{id: id, upload: upload, tree: folder, view: view.name, page: '{view.page - 1}'}" class="btn btn-default"><f:translate key="{labels}merge.previous" /></f:be.link></f:if>
+				<f:translate key="{labels}merge.page" arguments="{0: view.page, 1: view.pageCount}" />
+				<f:if condition="{view.page} < {view.pageCount}"><f:be.link route="gy_gedcom.compare" parameters="{id: id, upload: upload, tree: folder, view: view.name, page: '{view.page + 1}'}" class="btn btn-default"><f:translate key="{labels}merge.next" /></f:be.link></f:if>
+			</p>
+		</f:if>
+	</f:if>
+</f:section>
+
+<f:section name="Plan">
+	<h2><f:translate key="{labels}merge.plan" /></h2>
+	<ul>
+		<f:for each="{counts}" as="count" key="key"><li>{count} <f:translate key="{labels}merge.plan.{key}" /></li></f:for>
+	</ul>
+	<f:if condition="{hasPhotos}"><p><f:translate key="{labels}merge.photos" /></p></f:if>
+
+	<form action="{f:be.uri(route: 'gy_gedcom.decide', parameters: '{id: id, view: view.name}')}" method="post" class="mb-3">
+		<input type="hidden" name="upload" value="{upload}">
+		<input type="hidden" name="tree" value="{folder}">
+		<input type="hidden" name="options" value="1">
+		<div class="form-check">
+			<input class="form-check-input" type="checkbox" id="gy-new" name="withNewPeople" value="1"{f:if(condition: decisions.withNewPeople, then: ' checked')}>
+			<label class="form-check-label" for="gy-new"><f:translate key="{labels}merge.withNewPeople" /></label>
+		</div>
+		<div class="form-check">
+			<input class="form-check-input" type="checkbox" id="gy-skip" name="skipUncertain" value="1"{f:if(condition: decisions.skipUncertain, then: ' checked')}>
+			<label class="form-check-label" for="gy-skip"><f:translate key="{labels}merge.skipUncertain" /></label>
+		</div>
+		<input type="hidden" name="isComplete" value="1">
+		<button class="btn btn-default btn-sm mt-2"><f:translate key="{labels}merge.apply" /></button>
+	</form>
+
+	<f:if condition="{plan.loop}">
+		<div class="alert alert-danger"><f:translate key="{labels}merge.loop" /> <f:for each="{plan.loop}" as="name" iteration="iterator">{name}<f:if condition="{iterator.isLast}"><f:else>; </f:else></f:if></f:for></div>
+	</f:if>
+	<f:if condition="{isReady}">
+		<f:then>
+			<form action="{f:be.uri(route: 'gy_gedcom.merge', parameters: '{id: id}')}" method="post">
+				<input type="hidden" name="upload" value="{upload}">
+				<input type="hidden" name="tree" value="{folder}">
+				<input type="hidden" name="fingerprint" value="{fingerprint}">
+				<div class="form-check form-group">
+					<input class="form-check-input" type="checkbox" id="gy-confirm" name="confirm" value="1" required>
+					<label class="form-check-label" for="gy-confirm"><f:translate key="{labels}merge.confirm" arguments="{0: tree}" /></label>
+				</div>
+				<button class="btn btn-primary"><f:translate key="{labels}merge.start" /></button>
+			</form>
+		</f:then>
+		<f:else>
+			<f:if condition="{view.counts.uncertain}">
+				<f:then><div class="alert alert-info"><f:translate key="{labels}merge.undecided" arguments="{0: view.counts.uncertain}" /></div></f:then>
+				<f:else><f:if condition="{plan.empty}"><div class="alert alert-info"><f:translate key="{labels}merge.nothing" /></div></f:if></f:else>
+			</f:if>
+		</f:else>
+	</f:if>
+</f:section>
+
+<f:section name="Person">
+	<strong>{person.name}</strong> {mark}<f:if condition="{person.isHidden}"> (<f:translate key="{labels}merge.hidden" />)</f:if> {person.sex}<br>
+	<f:if condition="{person.birth}">* {person.birth} </f:if><f:if condition="{person.death}">† {person.death}</f:if>
+	<f:for each="{parents: person.parents, partners: person.partners, children: person.children}" as="names" key="kind">
+		<f:if condition="{names}"><br><small><f:translate key="{labels}merge.{kind}" />: {names}</small></f:if>
+	</f:for>
+</f:section>
+
+<f:section name="Reasons">
+	<div>
+		<f:for each="{match.reasons}" as="reason"><span class="badge badge-success"><f:translate key="{labels}match.for.{reason}" /></span> </f:for>
+		<f:for each="{match.conflicts}" as="conflict"><span class="badge badge-warning"><f:translate key="{labels}match.against.{conflict}" /></span> </f:for>
+	</div>
+</f:section>
+
+<f:section name="Changes">
+	<f:variable name="kindColors" value="{addition: 'success', moreExact: 'info', difference: 'warning'}" />
+	<f:if condition="{changes}"><f:else><p class="mt-2 mb-0"><f:translate key="{labels}merge.unchanged" /></p></f:else></f:if>
+	<f:for each="{changes}" as="change">
+		<div class="form-check mt-1">
+			<input class="form-check-input" type="checkbox" id="gy-{index}-{change.key}" name="rows[{index}][take][{change.key}]" value="1"{f:if(condition: change.isTaken, then: ' checked')}>
+			<input type="hidden" name="rows[{index}][shown][{change.key}]" value="{f:if(condition: change.default, then: 1, else: 0)}">
+			<label class="form-check-label" for="gy-{index}-{change.key}">
+				<span class="badge badge-{kindColors.{change.kind.value}}"><f:translate key="{labels}merge.kind.{change.kind.value}" /></span>
+				<f:translate key="{labels}merge.field.{change.field}" /><f:if condition="{change.detail}"> ({change.detail})</f:if>:
+				<f:if condition="{change.kind.value} == 'addition'">
+					<f:then>{change.fileValue -> f:format.nl2br()}</f:then>
+					<f:else>{change.treeValue} → {change.fileValue}</f:else>
+				</f:if>
+			</label>
+		</div>
+	</f:for>
+</f:section>
+
+<f:section name="Decision">
+	<input type="hidden" name="rows[{index}][id]" value="{row.person.id}">
+	<f:if condition="{row.isRefused}"><div class="text-danger"><f:translate key="{labels}merge.refused" /></div></f:if>
+	<f:variable name="name"><f:translate key="{labels}merge.decision" />: {row.person.name}</f:variable>
+	<select class="form-select" name="rows[{index}][as]" aria-label="{name}">
+		<option value=""><f:translate key="{labels}merge.default.{view.name}" /></option>
+		<f:for each="{row.options}" as="option"><option value="{option.id}"{f:if(condition: '{option.id} == {row.choice}', then: ' selected')}><f:translate key="{labels}merge.same" arguments="{0: option.id, 1: option.name}" /></option></f:for>
+		<f:for each="{0: 'new', 1: 'skip'}" as="value"><option value="{value}"{f:if(condition: '{value} == {row.choice}', then: ' selected')}><f:translate key="{labels}merge.decision.{value}" /></option></f:for>
+	</select>
+	<f:variable name="name"><f:translate key="{labels}merge.other" />: {row.person.name}</f:variable>
+	<input class="form-control mt-1" type="text" name="rows[{index}][other]" list="gy-people" autocomplete="off" placeholder="{f:translate(key: '{labels}merge.other')}" aria-label="{name}">
+</f:section>
+</html>
