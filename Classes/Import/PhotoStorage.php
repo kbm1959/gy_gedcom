@@ -112,16 +112,17 @@ final class PhotoStorage
      * Copies all photos of the plan to the folder. Existing files are never replaced.
      *
      * @param array<string, int> $files Filled with the uids of the new files by key of the plan, also if an error occurs
+     * @param array<string, int> $existing Files that are not copied, because they are already in the file list
      * @return list<Message> Files that could not be saved
      */
-    public function store(ImportPlan $plan, ImportFile $importFile, Folder $folder, array &$files): array
+    public function store(ImportPlan $plan, ImportFile $importFile, Folder $folder, array &$files, array $existing = []): array
     {
         $keys = [];
         foreach ($plan->photos as $photos) {
             $keys += array_fill_keys(array_column($photos, 'media'), true);
         }
         $messages = [];
-        foreach (array_map(strval(...), array_keys($keys)) as $key) {
+        foreach (array_map(strval(...), array_keys(array_diff_key($keys, $existing))) as $key) {
             $media = $plan->media[$key];
             $extension = strtolower(pathinfo($media['entry'], PATHINFO_EXTENSION));
             $path = $this->pendingFiles->createTemporaryPath('.' . $extension);
@@ -229,7 +230,7 @@ final class PhotoStorage
     /**
      * Checks the content of the usual types, the extension alone says nothing.
      */
-    private function isValid(string $path, string $extension): bool
+    public function isValid(string $path, string $extension): bool
     {
         return match ($extension) {
             'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff' => @getimagesize($path) !== false,

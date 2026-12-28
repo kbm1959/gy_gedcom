@@ -61,6 +61,10 @@ final class MergeViewBuilder
                 'options' => $options,
                 'candidates' => $candidates,
                 'changes' => $draft->comparison->changes[$id] ?? [],
+                'shown' => implode(' ', array_map(
+                    static fn (Change $change): string => $change->key . ':' . (int)$change->isDefault(),
+                    $draft->comparison->changes[$id] ?? []
+                )),
             ];
         }
 
@@ -72,10 +76,23 @@ final class MergeViewBuilder
      */
     public function buildSuggestions(MergeDraft $draft): array
     {
-        return array_map(
-            static fn (array $person): string => trim($person['name'] . ' ' . ($person['birth'] === '' ? '' : '(' . $person['birth'] . ')')),
-            $this->personDescriber->describeTree($draft->tree, $draft->treePeople)
-        );
+        return array_map($this->getShortDescription(...), $this->personDescriber->describeTree($draft->tree, $draft->treePeople));
+    }
+
+    /**
+     * @return array<int|string, string> The same for the people of the file by identifier
+     */
+    public function describeFile(MergeDraft $draft): array
+    {
+        return array_map($this->getShortDescription(...), $this->personDescriber->describePlan($draft->file, $draft->filePeople));
+    }
+
+    /**
+     * @param Description $person
+     */
+    private function getShortDescription(array $person): string
+    {
+        return trim($person['name'] . ' ' . ($person['birth'] === '' ? '' : '(' . $person['birth'] . ')'));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Merge;
 
 use KBM\GyGedcom\Import\PersonLabel;
+use KBM\GyGedcom\Import\PhotoReferenceWriter;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Core\Database\Connection;
@@ -17,7 +18,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
  *
  * @phpstan-type Value array{field:string, detail:string, old:array<string, mixed>, new:array<string, mixed>, added:string}
  * @phpstan-type Link array{field:string, table:string, old:list<int>, new:list<int>}
- * @phpstan-type Update array{table:string, uid:int, label:string, newLabel:string, values:list<Value>, links:list<Link>, counters:array<string, int>}
+ * @phpstan-type Update array{table:string, uid:int, label:string, newLabel:string, values:list<Value>, links:list<Link>, counters:array<string, int>, photos:array<int, string>}
  */
 final class MergeWriter
 {
@@ -39,22 +40,31 @@ final class MergeWriter
     /** @var array<string, array<int|string, int>> Uids by table and key */
     private array $uids = [];
 
-    public function __construct(private readonly ConnectionPool $connectionPool)
-    {
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly PhotoReferenceWriter $photoReferenceWriter
+    ) {
     }
 
     /**
      * @param array<string, array<int|string, int>> $uids Result of ImportWriter::getUids()
+     * @param array<string, int> $files Uids of the photos by key of the plan
      * @param string $remark Heading of the text added to comments
      * @param string $unknown Text for unknown parts of the label of a person
      * @return list<Update>
      */
-    public function write(MergePlan $plan, FamilyTree $tree, array $uids, string $remark, string $unknown): array
+    public function write(MergePlan $plan, FamilyTree $tree, array $uids, array $files, string $remark, string $unknown): array
     {
         $this->connection = $this->connectionPool->getConnectionForTable(FamilyTreeFinder::TABLE_PREFIX . 'person');
         $this->uids = $uids;
         $counters = $this->countNewRecords($plan);
-        $changes = ['person' => array_fill_keys(array_keys($counters), []), 'marriage' => []];
+        $photos = [];
+        foreach (array_intersect_key($plan->additions->photos, $plan->knownPeople) as $id => $photosOfPerson) {
+            // Damaged files were not saved.
+            $photos[$plan->knownPeople[$id]] = array_values(array_filter($photosOfPerson, static fn (array $photo): bool => isset($files[$photo['media']])));
+        }
+        $photos = array_filter($photos);
+        $changes = ['person' => array_fill_keys(array_keys($counters + $photos), []), 'marriage' => []];
         foreach ($plan->updates as $change) {
             $changes[$change->table][$change->uid][] = $change;
         }
@@ -63,11 +73,38 @@ final class MergeWriter
         foreach ($changes as $table => $changesByUid) {
             foreach ($changesByUid as $uid => $changesOfRecord) {
                 $row = ($table === 'person' ? $tree->people : $tree->marriages)[$uid];
-                $updates[] = $this->update($table, $row, $changesOfRecord, $table === 'person' ? $counters[$uid] ?? [] : [], $tree, $remark, $unknown);
+                $isPerson = $table === 'person';
+                $photosOfRecord = $isPerson ? $photos[$uid] ?? [] : [];
+                $update = $this->update($table, $row, $changesOfRecord, $isPerson ? $counters[$uid] ?? [] : [], $photosOfRecord, $tree, $remark, $unknown);
+                $references = $photosOfRecord === [] ? [] : $this->photoReferenceWriter->write(
+                    $this->connection,
+                    $uid,
+                    (int)$row['pid'],
+                    $photosOfRecord,
+                    $files,
+                    $this->findPhotoPositions($uid)
+                );
+                $updates[] = [...$update, 'photos' => $references];
             }
         }
 
         return $updates;
+    }
+
+    /**
+     * @return array<string, int> Last position of the photos by field
+     */
+    private function findPhotoPositions(int $person): array
+    {
+        $rows = $this->connection->select(
+            ['fieldname', 'sorting_foreign'],
+            'sys_file_reference',
+            ['uid_foreign' => $person, 'tablenames' => FamilyTreeFinder::TABLE_PREFIX . 'person', 'deleted' => 0],
+            [],
+            ['sorting_foreign' => 'ASC']
+        );
+
+        return array_map(intval(...), $rows->fetchAllKeyValue());
     }
 
     /**
@@ -94,9 +131,10 @@ final class MergeWriter
      * @param array<string, mixed> $row
      * @param list<Change> $changes
      * @param array<string, int> $counters
-     * @return Update
+     * @param list<array{field:string, ...}> $photos
+     * @return array{table:string, uid:int, label:string, newLabel:string, values:list<Value>, links:list<Link>, counters:array<string, int>}
      */
-    private function update(string $table, array $row, array $changes, array $counters, FamilyTree $tree, string $remark, string $unknown): array
+    private function update(string $table, array $row, array $changes, array $counters, array $photos, FamilyTree $tree, string $remark, string $unknown): array
     {
         $uid = (int)$row['uid'];
         $values = $links = $columns = [];
@@ -116,6 +154,9 @@ final class MergeWriter
             $hasNewLabel = $hasNewLabel || in_array($change->field, ['first_name', 'birth_name', 'birth'], true);
         }
         foreach ($counters as $field => $count) {
+            $columns[$field] = (int)$row[$field] + $count;
+        }
+        foreach (array_count_values(array_column($photos, 'field')) as $field => $count) {
             $columns[$field] = (int)$row[$field] + $count;
         }
         $label = (string)($row['label_name'] ?? '');

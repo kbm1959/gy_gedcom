@@ -27,6 +27,7 @@ final class Change
      * @param string $table "person" or "marriage"
      * @param int $uid Record of the family tree that is changed
      * @param RecordDraft|null $draft Record of the file the value comes from
+     * @param array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string, entry:string}|null $photo Photo of the import plan with its path in the uploaded file
      * @param list<string> $items Keys of the draft that are added to the field, if it can contain several records
      */
     public function __construct(
@@ -40,7 +41,8 @@ final class Change
         public readonly int $uid = 0,
         public readonly ?RecordDraft $draft = null,
         public readonly array $items = [],
-        public readonly string $text = ''
+        public readonly string $text = '',
+        public readonly ?array $photo = null
     ) {
         $this->treeValue = $this->shorten($treeValue);
         $this->fileValue = $this->shorten($fileValue);

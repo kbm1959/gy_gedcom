@@ -475,7 +475,7 @@
 				<source>This server can not read ZIP files, because the PHP extension "zip" is missing.</source>
 			</trans-unit>
 			<trans-unit id="error.photoFolder" resname="error.photoFolder">
-				<source>Nothing was imported. The folder "%s" for the photos is not valid, or you may not save files there.</source>
+				<source>Nothing was saved. The folder "%s" for the photos is not valid, or you may not save files there.</source>
 			</trans-unit>
 			<trans-unit id="message.mediaNotInFile" resname="message.mediaNotInFile">
 				<source>Photos and other files. They are not part of a GEDCOM file. To import them, select a ZIP file with the GEDCOM file and the photos.</source>
@@ -612,6 +612,9 @@
 			<trans-unit id="merge.field.email" resname="merge.field.email">
 				<source>Email</source>
 			</trans-unit>
+			<trans-unit id="merge.field.nickname" resname="merge.field.nickname">
+				<source>Nickname</source>
+			</trans-unit>
 			<trans-unit id="merge.field.education" resname="merge.field.education">
 				<source>Education</source>
 			</trans-unit>
@@ -706,7 +709,7 @@
 				<source>Nothing was changed in the family tree yet.</source>
 			</trans-unit>
 			<trans-unit id="merge.keep" resname="merge.keep">
-				<source>Your decisions are kept with the file until one day after the last change, or until you select another file.</source>
+				<source>You can pause at any time: after you saved a decision, the merge is kept until %s days after the last change. You find it in the tab "Import".</source>
 			</trans-unit>
 			<trans-unit id="merge.changed" resname="merge.changed">
 				<source>Nothing was merged. The family tree or the decisions were changed since you saw this page. Please check these people again:</source>
@@ -739,7 +742,7 @@
 				<source>further relations are added</source>
 			</trans-unit>
 			<trans-unit id="merge.photos" resname="merge.photos">
-				<source>Photos are not merged yet.</source>
+				<source>The file mentions photos or other files, but does not contain them. To merge them, select a ZIP file with the GEDCOM file and the photos.</source>
 			</trans-unit>
 			<trans-unit id="merge.withNewPeople" resname="merge.withNewPeople">
 				<source>Add new people. Otherwise only people who are already in the family tree are completed.</source>
@@ -875,6 +878,63 @@
 			</trans-unit>
 			<trans-unit id="undo.kept" resname="undo.kept">
 				<source>These values were changed again after the merge. They stay as they are now.</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.photos" resname="merge.plan.photos">
+				<source>photos and other files are added to people</source>
+			</trans-unit>
+			<trans-unit id="merge.withPhotos" resname="merge.withPhotos">
+				<source>Add photos and other files. A photo that a person already has is never added again.</source>
+			</trans-unit>
+			<trans-unit id="merge.branch" resname="merge.branch">
+				<source>Merge only the branch of this person of the file</source>
+			</trans-unit>
+			<trans-unit id="merge.branch.description" resname="merge.branch.description">
+				<source>Type a name to get suggestions. If the field is empty, the whole file is merged.</source>
+			</trans-unit>
+			<trans-unit id="merge.scope" resname="merge.scope">
+				<source>People of the branch</source>
+			</trans-unit>
+			<trans-unit id="merge.scope.ancestors" resname="merge.scope.ancestors">
+				<source>The person and all ancestors</source>
+			</trans-unit>
+			<trans-unit id="merge.scope.descendants" resname="merge.scope.descendants">
+				<source>The person and all descendants, with their partners</source>
+			</trans-unit>
+			<trans-unit id="merge.scope.both" resname="merge.scope.both">
+				<source>The person, all ancestors and all descendants with their partners</source>
+			</trans-unit>
+			<trans-unit id="merge.branchUnknown" resname="merge.branchUnknown">
+				<source>There is no person "%s" in the file. Please select one of the suggestions for the branch, or leave the field empty.</source>
+			</trans-unit>
+			<trans-unit id="merge.outside" resname="merge.outside">
+				<source>%s people of the file do not belong to this branch. They are not merged. The branch is connected with those who are already in the family tree.</source>
+			</trans-unit>
+			<trans-unit id="merge.field.photo" resname="merge.field.photo">
+				<source>Photo or file</source>
+			</trans-unit>
+			<trans-unit id="merge.showPhoto" resname="merge.showPhoto">
+				<source>Show</source>
+			</trans-unit>
+			<trans-unit id="merges.title" resname="merges.title">
+				<source>Paused merges</source>
+			</trans-unit>
+			<trans-unit id="merges.description" resname="merges.description">
+				<source>You can continue a merge until %s days after its last change. The files and your decisions are deleted then.</source>
+			</trans-unit>
+			<trans-unit id="merges.continue" resname="merges.continue">
+				<source>Continue</source>
+			</trans-unit>
+			<trans-unit id="merges.discard" resname="merges.discard">
+				<source>Delete</source>
+			</trans-unit>
+			<trans-unit id="merges.confirm" resname="merges.confirm">
+				<source>Delete file and decisions</source>
+			</trans-unit>
+			<trans-unit id="merge.discarded" resname="merge.discarded">
+				<source>The paused merge was deleted. The family tree was not changed.</source>
+			</trans-unit>
+			<trans-unit id="error.confirmDiscard" resname="error.confirmDiscard">
+				<source>Please confirm that the paused merge should be deleted.</source>
 			</trans-unit>
 		</body>
 	</file>

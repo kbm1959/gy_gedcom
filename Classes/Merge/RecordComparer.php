@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\FamilyTree;
 
@@ -17,13 +19,17 @@ final class RecordComparer
 {
     private const EVENTS = ['birth', 'baptism', 'death', 'burial'];
     /** Fields with exactly one value */
-    private const TEXTS = ['death_reason', 'address', 'email'];
+    private const TEXTS = ['nickname', 'death_reason', 'address', 'email'];
     /** Fields with several lines */
     private const LINES = ['education', 'source_general', 'comment'];
 
     private ImportPlan $plan;
     private FamilyTree $tree;
     private MatchResult $matches;
+    /** @var array<int|string, int> Uids of all recognized people, also outside of the selected branch */
+    private array $known = [];
+    /** @var list<Message> */
+    private array $messages = [];
     /** @var array<int|string, list<Change>> By identifier in the file */
     private array $changes = [];
     /** @var array<int|string, true> */
@@ -41,24 +47,30 @@ final class RecordComparer
     ) {
     }
 
-    public function compare(ImportPlan $plan, FamilyTree $tree, MatchResult $matches): Comparison
+    /**
+     * @param array<string, int> $files Uids of photos that already exist in the family tree, by key of the import plan
+     */
+    public function compare(ImportPlan $plan, FamilyTree $tree, MatchResult $matches, array $files = []): Comparison
     {
         $this->plan = $plan;
         $this->tree = $tree;
         $this->matches = $matches;
-        $this->changes = [];
+        $this->known = $matches->getKnownPeople();
+        $this->changes = $this->messages = [];
         $this->newPeople = array_fill_keys($matches->new, true);
-        $this->missingPeople = array_fill_keys([...array_keys($matches->uncertain), ...$matches->empty, ...$matches->skipped], true);
+        $this->missingPeople = array_fill_keys([...array_keys($matches->uncertain), ...$matches->empty, ...$matches->skipped], true)
+            + array_fill_keys(array_keys(array_diff_key($matches->outside, $this->known)), true);
 
         foreach ($matches->certain as $id => $match) {
             $this->changes[$id] = [];
             $this->comparePerson($id, $plan->people[$id], $match->uid);
+            $this->comparePhotos($id, $match->uid, $files);
         }
 
         // This adds changes, so it has to happen first.
         $newMarriages = $this->compareMarriages();
 
-        return new Comparison($this->changes, $newMarriages, $this->findNewRelations());
+        return new Comparison($this->changes, $newMarriages, $this->findNewRelations(), $this->messages);
     }
 
     private function comparePerson(int|string $id, RecordDraft $draft, int $uid): void
@@ -100,6 +112,34 @@ final class RecordComparer
         }
         foreach (['father', 'mother'] as $role) {
             $this->compareParent($id, $role, $draft->getKey($role), FamilyTree::getUid($person[$role]));
+        }
+    }
+
+    /**
+     * @param array<string, int> $files
+     */
+    private function comparePhotos(int|string $id, int $uid, array $files): void
+    {
+        $photosOfTree = array_filter($this->tree->photos[$uid] ?? [], fn (array $photo): bool => $this->tree->files[$photo['file']]['isAvailable'] ?? false);
+        $numbers = array_count_values(array_column($this->tree->photos[$uid] ?? [], 'field'));
+        // The same photo can be several times in the file list.
+        $known = array_fill_keys(array_map(fn (int $file): string => $this->tree->files[$file]['sha1'], array_column($photosOfTree, 'file')), true);
+        foreach ($this->plan->photos[$id] ?? [] as $index => $photo) {
+            $media = $this->plan->media[$photo['media']];
+            $file = $files[$photo['media']] ?? null;
+            $content = $file === null ? $photo['media'] : $this->tree->files[$file]['sha1'];
+            if (isset($known[$content])) {
+                continue;
+            }
+            $numbers[$photo['field']] = ($numbers[$photo['field']] ?? 0) + 1;
+            if ($numbers[$photo['field']] > PhotoMatcher::MAX_FILES[$photo['field']]) {
+                $this->messages[] = new Message('tooManyFiles', $media['line'], $this->getPlanName((string)$id) . ': ' . $media['path']);
+                continue;
+            }
+            $known[$content] = true;
+            $name = basename(str_replace('\\', '/', $media['path']));
+            $title = (string)($photo['title'] ?? $media['title']);
+            $this->changes[$id][] = new Change('p' . $index, 'photo', ChangeKind::Addition, '', $title === '' ? $name : $title . ' (' . $name . ')', uid: $uid, photo: [...$photo, 'entry' => $media['entry']]);
         }
     }
 
@@ -279,8 +319,7 @@ final class RecordComparer
             // The user leaves the parent out or has to decide about them first.
             return;
         }
-        $match = $this->matches->certain[$parent] ?? null;
-        if ($match?->uid === $treeParent) {
+        if (($this->known[$parent] ?? null) === $treeParent) {
             return;
         }
         $hasParent = isset($this->tree->people[$treeParent]);
@@ -303,13 +342,17 @@ final class RecordComparer
             if (isset($this->missingPeople[$self]) || isset($this->missingPeople[$spouse])) {
                 continue;
             }
-            $selfMatch = $this->matches->certain[$self] ?? null;
-            $spouseMatch = $this->matches->certain[$spouse] ?? null;
-            $marriage = $selfMatch === null || $spouseMatch === null ? null : $marriages[$this->getPairKey($selfMatch->uid, $spouseMatch->uid)] ?? null;
+            if (!$this->isInBranch($self) && !$this->isInBranch($spouse)) {
+                continue;
+            }
+            // The changes are shown at a person who is compared.
+            $isKnown = fn (string $id): bool => isset($this->matches->certain[$id]);
+            [$person, $partner] = $isKnown($self) ? [$self, $spouse] : [$spouse, $self];
+            $uids = [$this->known[$self] ?? 0, $this->known[$spouse] ?? 0];
+            $marriage = in_array(0, $uids, true) ? null : $marriages[$this->getPairKey(...$uids)] ?? null;
             if ($marriage === null) {
                 $new[] = $index;
-                if ($selfMatch !== null || $spouseMatch !== null) {
-                    [$person, $partner] = $selfMatch !== null ? [$self, $spouse] : [$spouse, $self];
+                if ($isKnown($person)) {
                     $this->changes[$person][] = new Change('n' . $index, 'partner', ChangeKind::Addition, '', $this->getPlanName($partner), draft: $draft);
                 }
                 continue;
@@ -317,19 +360,19 @@ final class RecordComparer
             $this->table = 'marriage';
             $this->uid = (int)$marriage['uid'];
             $this->draft = $draft;
-            $partner = $this->getPlanName($spouse);
+            $partner = $this->getPlanName($partner);
             foreach (['married', 'divorced'] as $field) {
                 if ((int)$draft->fields[$field] === 1 && (int)$marriage[$field] === 0) {
-                    $this->addChange($self, $field, ChangeKind::Addition, '', '✓', $partner);
+                    $this->addChange($person, $field, ChangeKind::Addition, '', '✓', $partner);
                 }
             }
             foreach (['marriage', 'divorce'] as $event) {
-                $this->compareEvent($self, $event, $draft, $marriage, $partner);
+                $this->compareEvent($person, $event, $draft, $marriage, $partner);
             }
             foreach (['m_marriage_name', 'f_marriage_name'] as $field) {
-                $this->compareText($self, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
+                $this->compareText($person, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
             }
-            $this->compareLines($self, 'm_comment', (string)($draft->fields['m_comment'] ?? ''), (string)$marriage['m_comment'], $partner);
+            $this->compareLines($person, 'm_comment', (string)($draft->fields['m_comment'] ?? ''), (string)$marriage['m_comment'], $partner);
         }
 
         return $new;
@@ -346,13 +389,16 @@ final class RecordComparer
         }
         $new = [];
         foreach ($this->plan->relations as $index => $draft) {
+            if (!$this->isInBranch($draft->getKey('rself')) && !$this->isInBranch($draft->getKey('relation'))) {
+                continue;
+            }
             $uids = [];
             foreach (['rself', 'relation'] as $field) {
                 $id = $draft->getKey($field);
                 if (isset($this->missingPeople[$id])) {
                     continue 2;
                 }
-                $uids[] = ($this->matches->certain[$id] ?? null)?->uid ?? 0;
+                $uids[] = $this->known[$id] ?? 0;
             }
             if (in_array(0, $uids, true) || !isset($known[$this->getPairKey(...$uids)])) {
                 $new[] = $index;
@@ -360,6 +406,11 @@ final class RecordComparer
         }
 
         return $new;
+    }
+
+    private function isInBranch(string $id): bool
+    {
+        return !array_key_exists($id, $this->matches->outside);
     }
 
     private function getPairKey(int $one, int $two): string

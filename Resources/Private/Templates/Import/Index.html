@@ -17,5 +17,35 @@
 		</div>
 		<button class="btn btn-primary"><f:translate key="{labels}index.check" /></button>
 	</form>
+
+	<f:if condition="{merges}">
+		<h2 class="mt-4"><f:translate key="{labels}merges.title" /></h2>
+		<p><f:translate key="{labels}merges.description" arguments="{0: keptDays}" /></p>
+		<div class="table-fit">
+			<table class="table table-striped">
+				<thead><tr><f:for each="{0: 'date', 1: 'file', 2: 'tree'}" as="column"><th><f:translate key="{labels}history.{column}" /></th></f:for><th></th><th></th></tr></thead>
+				<tbody>
+					<f:for each="{merges}" as="merge" iteration="iterator">
+						<tr>
+							<td><f:format.date format="d.m.Y H:i">@{merge.changed}</f:format.date></td>
+							<td class="col-word-break">{merge.name}</td>
+							<td>{merge.tree -> f:or(alternative: '–')}</td>
+							<td><f:if condition="{merge.tree}"><f:be.link route="gy_gedcom.compare" parameters="{id: id, upload: merge.upload, tree: merge.folder}" class="btn btn-primary btn-sm"><f:translate key="{labels}merges.continue" /></f:be.link></f:if></td>
+							<td>
+								<form action="{f:be.uri(route: 'gy_gedcom.discard', parameters: '{id: id}')}" method="post">
+									<input type="hidden" name="upload" value="{merge.upload}">
+									<div class="form-check form-check-inline">
+										<input class="form-check-input" type="checkbox" id="gy-discard-{iterator.index}" name="confirm" value="1" required>
+										<label class="form-check-label" for="gy-discard-{iterator.index}"><f:translate key="{labels}merges.confirm" /></label>
+									</div>
+									<button class="btn btn-default btn-sm"><f:translate key="{labels}merges.discard" /></button>
+								</form>
+							</td>
+						</tr>
+					</f:for>
+				</tbody>
+			</table>
+		</div>
+	</f:if>
 </f:section>
 </html>

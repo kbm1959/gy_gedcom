@@ -13,7 +13,7 @@ Backend module to exchange family trees of the extension `genealogy` with other 
 | 4 | Photos and other files as ZIP file | done |
 | 5a | Compare a file with an existing family tree, without changing anything | done |
 | 5b | Decide, merge and undo | done |
-| 5c | Merge photos and single branches, pause a merge | open |
+| 5c | Merge photos and single branches, pause a merge | done |
 
 ## Export
 
@@ -36,6 +36,7 @@ How the data is written:
 | genealogy | GEDCOM |
 |---|---|
 | Baptism | `CHR` |
+| Nickname | `NICK` below the name at birth |
 | "between" or "timespan" without a second date | `ABT` or `FROM` |
 | Marriage name | second `NAME` with `TYPE married`; `_FAMILY` names the family if there are several marriages |
 | Couple that is not married | `FAM` without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
@@ -131,7 +132,7 @@ People are recognized in this order:
 - People without name and relatives can not be recognized. They are left out unless you select "New person".
 - Hidden people of the family tree are compared, too, and marked as hidden.
 - Data that is missing or less exact in the file is not listed. "More exact" is for example "12 MAR 1850" instead of "1850".
-- Places are the same if the first part is the same. Photos are not merged yet.
+- Places are the same if the first part is the same.
 
 The points are at the beginning of `PersonMatcher`, the variants of given names in `NameComparer`.
 
@@ -144,7 +145,28 @@ The points are at the beginning of `PersonMatcher`, the variants of given names 
   unless you tick it.
 - New texts are added below the existing comment, with the name of the file and the date.
 - Nothing is deleted because it is missing in the file. Other parents are always your decision.
-- The decisions are kept with the uploaded file until one day after the last change, or until you select another file.
+
+### Photos
+
+Select a ZIP file with the GEDCOM file and the photos. Photos are compared by their content, not by their name:
+
+- A photo the person does not have yet is added after the existing ones. Every photo has a check box and a link to look at it.
+- If another person of the family tree already has the same photo, the existing file is used. Other photos are copied to the
+  selected folder of the file list.
+- Titles and descriptions of photos the person already has are not changed.
+- Genealogy allows 25 photos and one other file per person. Photos without space are listed and left out.
+
+### Single branches
+
+"Merge only the branch of this person" limits the merge to one person of the file with all ancestors, all descendants (with their
+partners), or both. Nobody else is added or changed. The branch is connected with relatives outside of it if they are already in the
+family tree.
+
+### Pause
+
+As soon as you save a decision, the merge is kept until 30 days after its last change, also if you upload other files. It is listed in
+the tab "Import", where you can continue or delete it. Everybody sees only their own merges. The files are in `var/gy_gedcom`, outside
+of the web root. Expired files are deleted with the next upload.
 
 ### Merge
 
@@ -174,7 +196,8 @@ Install the package with Composer, then create the table `tx_gygedcom_import`:
 - `Classes/Import`: converts a file to records (`ImportPlanBuilder`), saves them (`ImportWriter`) and deletes them (`ImportUndo`)
 - `Classes/Check`: finds problems in a file
 - `PhotoMatcher` and `PhotoStorage` in `Classes/Import`: find the photos in the ZIP file and save them
-- `Classes/Merge`: recognizes people (`PersonMatcher`), compares their data (`RecordComparer`), plans the merge (`MergePlanner`),
+- `Classes/Merge`: recognizes people (`PersonMatcher`) and photos (`PhotoFinder`), selects a branch (`Branch`), compares the data
+  (`RecordComparer`), plans the merge (`MergePlanner`),
   saves it (`MergeWriter`) and takes it back (`MergeUndo`)
 - `Classes/Tree`: finds and reads family trees of `genealogy`
 - `Classes/Export`: converts a family tree to a GEDCOM file

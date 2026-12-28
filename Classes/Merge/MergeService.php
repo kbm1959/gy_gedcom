@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Merge;
 
 use KBM\Genealogy\Editing\RelatedRecords;
+use KBM\GyGedcom\Check\FileChecker;
+use KBM\GyGedcom\Gedcom\GedcomException;
 use KBM\GyGedcom\Import\ImportFile;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportRepository;
 use KBM\GyGedcom\Import\ImportService;
 use KBM\GyGedcom\Import\ImportWriter;
+use KBM\GyGedcom\Import\PhotoStorage;
 use KBM\GyGedcom\Tree\FamilyTreeLoader;
 use KBM\GyGedcom\Tree\TreeKey;
 use Psr\Log\LoggerInterface;
@@ -33,9 +36,13 @@ final class MergeService
         private readonly ProfileBuilder $profileBuilder,
         private readonly HintFinder $hintFinder,
         private readonly PersonMatcher $personMatcher,
+        private readonly Branch $branch,
+        private readonly PhotoFinder $photoFinder,
         private readonly RecordComparer $recordComparer,
         private readonly MergePlanner $mergePlanner,
         private readonly MergeWriter $mergeWriter,
+        private readonly PhotoStorage $photoStorage,
+        private readonly FileChecker $fileChecker,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -59,23 +66,34 @@ final class MergeService
         $this->hintFinder->addHints($filePeople, $treePeople, $this->findLists($plan, $folders[0]));
 
         $matches = $this->applyDecisions($this->personMatcher->match($filePeople, $treePeople, $decisions->getMatches()), $decisions);
-        $comparison = $this->recordComparer->compare($plan, $tree, $matches);
+        // Everybody is recognized first, because relatives outside of the branch help to recognize the people in it.
+        $isBranchUnknown = $decisions->branchPerson !== '' && !isset($filePeople[$decisions->branchPerson]);
+        if ($decisions->branchPerson !== '' && !$isBranchUnknown) {
+            $matches = $this->branch->limit($matches, $this->branch->find($filePeople, $decisions->branchPerson, $decisions->branchScope));
+        }
+        if (!$decisions->withPhotos) {
+            $plan->photos = [];
+        }
+        $files = $this->photoFinder->find($plan, $file, $tree);
+        $comparison = $this->recordComparer->compare($plan, $tree, $matches, $files);
         foreach ($comparison->changes as $id => $changes) {
             foreach ($changes as $change) {
                 $change->isTaken = $decisions->fields[$id][$change->key] ?? $change->isDefault();
             }
         }
 
-        return new MergeDraft($document, $result, $plan, $tree, $filePeople, $treePeople, $matches, $comparison, $this->mergePlanner->build($plan, $tree, $matches, $comparison), $decisions);
+        return new MergeDraft($document, $result, $plan, $tree, $filePeople, $treePeople, $matches, $comparison, $this->mergePlanner->build($plan, $tree, $matches, $comparison, $files), $decisions, $isBranchUnknown);
     }
 
     /**
      * Saves everything or nothing.
      *
      * @param array{title:string, folders:non-empty-list<int>} $target
+     * @param string $photoFolder Folder in the file list, for example "1:/genealogy/images/". It is only used for new files.
      * @return int Uid in the history of the imports
+     * @throws GedcomException If the folder for the photos is not possible
      */
-    public function merge(MergeDraft $draft, array $target, string $fileName, BackendUserAuthentication $user): int
+    public function merge(MergeDraft $draft, ImportFile $file, string $photoFolder, array $target, string $fileName, BackendUserAuthentication $user): int
     {
         if (!$draft->isReady() || !$user->isAdmin() || $user->workspace !== 0) {
             throw new \LogicException('This merge is not possible.', 1798560003);
@@ -83,12 +101,21 @@ final class MergeService
         $folder = $target['folders'][0];
         $plan = $draft->plan;
         $unknown = (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN);
+        $photoTarget = $plan->hasNewFiles() ? $this->photoStorage->openFolder($photoFolder) : null;
+        if ($plan->hasNewFiles() && $photoTarget === null) {
+            throw new GedcomException('error.photoFolder', $photoFolder);
+        }
+        $newPhotoFolders = $photoTarget['newFolders'] ?? [];
+        $newFiles = [];
         $connection = $this->connectionPool->getConnectionForTable(ImportRepository::TABLE);
-        $connection->beginTransaction();
         try {
-            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, [], $plan->knownPeople, $plan->positions, true);
+            $messages = $photoTarget === null ? [] : $this->photoStorage->store($plan->additions, $file, $photoTarget['folder'], $newFiles, $plan->files);
+            $files = $newFiles + $plan->files;
+            $connection->beginTransaction();
+            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, $files, $plan->knownPeople, $plan->positions, true);
             $remark = $fileName . ', ' . date('d.m.Y', $GLOBALS['EXEC_TIME']) . ':';
-            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $remark, $unknown);
+            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $unknown);
+            $records += array_filter(['sys_file' => $newFiles]);
             $uid = $this->importRepository->add(
                 $folder,
                 $target['title'],
@@ -99,14 +126,19 @@ final class MergeService
                 [
                     'isMerge' => true,
                     'counts' => array_map(count(...), $records) + ['person' => 0, 'changedPeople' => $plan->getCounts()['changedPeople']],
-                    'messages' => $draft->check->messages,
+                    'messages' => [...$this->fileChecker->summarize([...$messages, ...$draft->comparison->messages]), ...$draft->check->messages],
                     'withoutField' => $draft->check->withoutField,
+                    'photoFolder' => $newFiles === [] ? '' : $photoTarget['folder']->getCombinedIdentifier(),
+                    'newPhotoFolders' => $newPhotoFolders,
                 ],
                 $records + ['known' => $plan->knownPeople, 'updates' => $updates]
             );
             $connection->commit();
         } catch (\Throwable $exception) {
-            $connection->rollBack();
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+            $this->photoStorage->delete(array_values($newFiles), $newPhotoFolders);
             throw $exception;
         }
         try {

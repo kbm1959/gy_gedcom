@@ -27,7 +27,7 @@ final class GedcomExporter
     public const PROGRAM = 'GY_GEDCOM';
     /** Reference number of a person: key of the family tree and uid. Most programs keep it, so the person can be recognized later. */
     public const REFERENCE_PATTERN = '/^GY([0-9a-f]{8})-(\d{1,10})$/';
-    private const PROGRAM_VERSION = '0.6.0';
+    private const PROGRAM_VERSION = '0.7.0';
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
     private const PHOTO_FOLDER = 'media/';
@@ -233,12 +233,13 @@ final class GedcomExporter
         $suffix = trim($this->tree->getLinkedNames('name_suffix', 'namesuffixes', $uid) . ' ' . $this->tree->getLinkedNames('title_suffix', 'titlesuffixes', $uid));
 
         $fullName = $this->join(' ', $prefix, $given, $surname === '' ? '' : '/' . $surname . '/', $suffix);
-        if ($fullName !== '') {
+        $nickname = trim((string)$person['nickname']);
+        if ($fullName !== '' || $nickname !== '') {
             $name = $record->add('NAME', $fullName);
             // Several titles are separated by commas here, but not in the full name.
             $prefix = $this->tree->getLinkedNames('title', 'titles', $uid, ', ');
             $suffix = $this->join(', ', $this->tree->getLinkedNames('name_suffix', 'namesuffixes', $uid, ', '), $this->tree->getLinkedNames('title_suffix', 'titlesuffixes', $uid, ', '));
-            foreach (['NPFX' => $prefix, 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => $suffix] as $tag => $part) {
+            foreach (['NPFX' => $prefix, 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => $suffix, 'NICK' => $nickname] as $tag => $part) {
                 $this->addText($name, $tag, $part);
             }
         }

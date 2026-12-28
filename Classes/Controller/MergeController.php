@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Controller;
 
+use KBM\GyGedcom\Check\FileChecker;
 use KBM\GyGedcom\Gedcom\GedcomException;
 use KBM\GyGedcom\Import\ImportFile;
 use KBM\GyGedcom\Import\PendingFiles;
+use KBM\GyGedcom\Import\PhotoStorage;
+use KBM\GyGedcom\Merge\Branch;
 use KBM\GyGedcom\Merge\Decisions;
 use KBM\GyGedcom\Merge\MergeDraft;
 use KBM\GyGedcom\Merge\MergeService;
@@ -20,6 +23,7 @@ use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Http\RedirectResponse;
+use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Messaging\FlashMessage;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
@@ -36,6 +40,8 @@ final class MergeController
     private const LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:';
     private const MAX_SECONDS = 900;
     private const MAX_NAMES = 20;
+    /** Photos the browser may show directly. SVG files are missing, because they can contain scripts. */
+    private const PREVIEW_TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp'];
 
     public function __construct(
         private readonly ModuleTemplateFactory $moduleTemplateFactory,
@@ -45,6 +51,8 @@ final class MergeController
         private readonly FamilyTreeFinder $familyTreeFinder,
         private readonly MergeService $mergeService,
         private readonly MergeViewBuilder $mergeViewBuilder,
+        private readonly PhotoStorage $photoStorage,
+        private readonly FileChecker $fileChecker,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -60,7 +68,12 @@ final class MergeController
         }
         set_time_limit(self::MAX_SECONDS);
         try {
-            $draft = $this->mergeService->prepare(ImportFile::open($target['path']), $target['folders'], $this->readDecisions($target));
+            $file = $this->openFile($target, $target['path']);
+            $hashes = $file->hashes;
+            $draft = $this->mergeService->prepare($file, $target['folders'], $this->readDecisions($target));
+            if ($file->hashes !== $hashes) {
+                $this->pendingFiles->writeState($target['user'], $target['upload'], 'hashes', json_encode($file->hashes, JSON_THROW_ON_ERROR));
+            }
         } catch (GedcomException $exception) {
             return $this->redirectToForm($request, $exception->getMessage(), $exception->argument);
         }
@@ -90,9 +103,12 @@ final class MergeController
         if (isset($data['options'])) {
             $decisions->withNewPeople = ($data['withNewPeople'] ?? '') === '1';
             $decisions->skipUncertain = ($data['skipUncertain'] ?? '') === '1';
+            $decisions->withPhotos = ($data['withPhotos'] ?? '') === '1';
+            $decisions->setBranch(is_string($data['branchPerson'] ?? null) ? $data['branchPerson'] : '', is_string($data['branchScope'] ?? null) ? $data['branchScope'] : '');
         }
         $decisions->addRows(is_array($data['rows'] ?? null) ? $data['rows'] : []);
-        if (!$this->pendingFiles->writeState($target['user'], $target['upload'], 'decisions-' . $target['folders'][0], $decisions->toJson())) {
+        if (!$this->pendingFiles->writeState($target['user'], $target['upload'], 'decisions-' . $target['folders'][0], $decisions->toJson())
+            || !$this->pendingFiles->keep($target['user'], $target['upload'], $target['folders'][0])) {
             return $this->redirectToForm($request, 'error.expired');
         }
         $this->addMessage('merge.saved', ContextualFeedbackSeverity::OK);
@@ -117,6 +133,7 @@ final class MergeController
         }
         $decisions = $this->readDecisions($target);
         $before = json_decode($this->pendingFiles->readState($target['user'], $target['upload'], 'seen-' . $target['folders'][0]), true) ?: [];
+        $photoFolder = is_string($data['photoFolder'] ?? null) ? trim($data['photoFolder']) : '';
         // From now on, a second click finds no file.
         $file = $this->pendingFiles->claim($target['user'], $target['upload']);
         if ($file === null) {
@@ -127,7 +144,8 @@ final class MergeController
         // The merge must not stop halfway if the user closes the page.
         ignore_user_abort(true);
         try {
-            $draft = $this->mergeService->prepare(ImportFile::open($file['path']), $target['folders'], $decisions);
+            $importFile = $this->openFile($target, $file['path']);
+            $draft = $this->mergeService->prepare($importFile, $target['folders'], $decisions);
             if ($draft === null || !$draft->isReady() || $this->getFingerprint($draft->getHashes()) !== ($data['fingerprint'] ?? '')) {
                 $this->pendingFiles->release($file);
 
@@ -135,7 +153,12 @@ final class MergeController
                     ? $this->redirectToForm($request, 'error.notImportable')
                     : $this->render($request, $target, $draft, $this->mergeViewBuilder->findChanged($draft, $before));
             }
-            $uid = $this->mergeService->merge($draft, $target, $file['name'], $this->getBackendUser());
+            $uid = $this->mergeService->merge($draft, $importFile, $photoFolder, $target, $file['name'], $this->getBackendUser());
+        } catch (GedcomException $exception) {
+            $this->pendingFiles->release($file);
+            $this->addMessage($exception->getMessage(), ContextualFeedbackSeverity::ERROR, $exception->argument);
+
+            return $this->redirectToCompare($request, $target);
         } catch (\Throwable $exception) {
             $this->logger->error('Merge of a GEDCOM file failed', ['exception' => $exception]);
             $this->pendingFiles->release($file);
@@ -143,11 +166,78 @@ final class MergeController
 
             return $this->redirectToCompare($request, $target);
         }
-        @unlink($file['path']);
-        $this->pendingFiles->remove($target['user']);
+        $this->pendingFiles->removeFile($target['user'], $target['upload']);
         $this->addMessage('merge.done', ContextualFeedbackSeverity::OK);
 
         return new RedirectResponse((string)$this->uriBuilder->buildUriFromRoute('gy_gedcom.show', ['id' => $this->getPageUid($request), 'import' => $uid]), 303);
+    }
+
+    /**
+     * Shows a photo of the uploaded file.
+     */
+    public function photoAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $target = $this->findTarget($request);
+        $notFound = new Response(null, 404);
+        if ($target instanceof ResponseInterface) {
+            return $notFound;
+        }
+        $photo = $request->getQueryParams()['photo'] ?? null;
+        $extension = is_string($photo) ? strtolower(pathinfo($photo, PATHINFO_EXTENSION)) : '';
+        if (!isset(self::PREVIEW_TYPES[$extension])) {
+            return $notFound;
+        }
+        $path = $this->pendingFiles->createTemporaryPath('.' . $extension);
+        try {
+            $file = ImportFile::open($target['path']);
+            $entry = $file->find($photo);
+            if ($entry === null || !$file->extract($entry, $path) || !$this->photoStorage->isValid($path, $extension)) {
+                return $notFound;
+            }
+            $response = new Response(null, 200, [
+                'Content-Type' => self::PREVIEW_TYPES[$extension],
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store',
+            ]);
+            $response->getBody()->write((string)file_get_contents($path));
+
+            return $response;
+        } catch (GedcomException) {
+            return $notFound;
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * Deletes a paused merge with all its decisions. The family tree is not changed.
+     */
+    public function discardAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = (array)$request->getParsedBody();
+        $user = $this->getBackendUser();
+        if (!$user->isAdmin()) {
+            return $this->redirectToForm($request, 'error.access');
+        }
+        if (($data['confirm'] ?? '') !== '1' || !is_string($data['upload'] ?? null)) {
+            return $this->redirectToForm($request, 'error.confirmDiscard');
+        }
+        $this->pendingFiles->removeFile((int)$user->user['uid'], $data['upload']);
+
+        return $this->redirectToForm($request, 'merge.discarded', severity: ContextualFeedbackSeverity::OK);
+    }
+
+    /**
+     * Opens the uploaded file with the known content of its photos, because reading all of them takes time.
+     *
+     * @param array{user:int, upload:string, ...} $target
+     */
+    private function openFile(array $target, string $path): ImportFile
+    {
+        $file = ImportFile::open($path);
+        $file->hashes = json_decode($this->pendingFiles->readState($target['user'], $target['upload'], 'hashes'), true) ?: [];
+
+        return $file;
     }
 
     /**
@@ -164,6 +254,8 @@ final class MergeController
             return $this->redirectToForm($request, 'error.expired');
         }
 
+        $branchPeople = $this->mergeViewBuilder->describeFile($draft);
+        $branchPerson = $draft->decisions->branchPerson;
         $moduleTemplate = $this->moduleTemplateFactory->create($request);
         $moduleTemplate->setTitle($this->getLabel('title'));
 
@@ -181,6 +273,17 @@ final class MergeController
                 'decisions' => $draft->decisions,
                 'isReady' => $draft->isReady(),
                 'hasPhotos' => $draft->file->media !== [],
+                'isPhotoFileMissing' => $draft->file->media !== [] && array_filter(array_column($draft->file->media, 'entry')) === [],
+                'needsPhotoFolder' => $draft->plan->hasNewFiles(),
+                'photoFolder' => $this->photoStorage->getDefaultFolder($target['folders'][0]),
+                'photoFolders' => $draft->plan->hasNewFiles() ? $this->photoStorage->findFolders() : [],
+                'messages' => $this->fileChecker->summarize($draft->comparison->messages),
+                'scopes' => Branch::SCOPES,
+                'branchPeople' => $branchPeople,
+                'branchPerson' => $branchPerson === '' ? '' : trim('@' . $branchPerson . '@ ' . ($branchPeople[$branchPerson] ?? '')),
+                'isBranchUnknown' => $draft->isBranchUnknown,
+                'outsideCount' => count($draft->matches->outside),
+                'keptDays' => PendingFiles::MAX_DAYS_KEPT,
                 'suggestions' => $view->rows === [] ? [] : $this->mergeViewBuilder->buildSuggestions($draft),
                 'fingerprint' => $this->getFingerprint($hashes),
                 'isChanged' => $changed !== null,
@@ -247,9 +350,9 @@ final class MergeController
         ]), 303);
     }
 
-    private function redirectToForm(ServerRequestInterface $request, string $message, string $argument = ''): ResponseInterface
+    private function redirectToForm(ServerRequestInterface $request, string $message, string $argument = '', ContextualFeedbackSeverity $severity = ContextualFeedbackSeverity::ERROR): ResponseInterface
     {
-        $this->addMessage($message, ContextualFeedbackSeverity::ERROR, $argument);
+        $this->addMessage($message, $severity, $argument);
 
         return new RedirectResponse((string)$this->uriBuilder->buildUriFromRoute('gy_gedcom.import', ['id' => $this->getPageUid($request)]), 303);
     }

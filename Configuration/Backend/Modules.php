@@ -52,6 +52,16 @@ return [
                 'methods' => ['POST'],
                 'target' => MergeController::class . '::mergeAction',
             ],
+            'photo' => [
+                'path' => '/photo',
+                'methods' => ['GET'],
+                'target' => MergeController::class . '::photoAction',
+            ],
+            'discard' => [
+                'path' => '/discard',
+                'methods' => ['POST'],
+                'target' => MergeController::class . '::discardAction',
+            ],
             'history' => [
                 'path' => '/history',
                 'methods' => ['GET'],

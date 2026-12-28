@@ -40,6 +40,7 @@ final class GedcomExporterTest extends TestCase
             2 GIVN Anna Maria
             2 SURN Selmer
             2 NSFX Jr.
+            2 NICK Anni
             1 NAME Anna Maria /Eisen/
             2 TYPE married
             2 GIVN Anna Maria
@@ -281,7 +282,7 @@ final class GedcomExporterTest extends TestCase
         return new FamilyTree(
             [
                 1 => $this->person(1, [
-                    'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_precision' => 3, 'birth_location' => '4',
+                    'gender' => 'f', 'birth_name' => '1', 'nickname' => 'Anni', 'birth_year' => 1850, 'birth_precision' => 3, 'birth_location' => '4',
                     'birth_source' => 'tx_genealogy_domain_model_source_7', 'death_reason' => 'Fieber', 'profession' => '1', 'denomination' => '1',
                     'life_location' => '4', 'city' => '4', 'address' => 'Weg 1', 'address_in_use' => 1, 'phone' => '0123',
                     'email' => 'a@b.de', 'source_general' => "Tante\r\n", 'comment' => "one\r\ntwo",
@@ -313,7 +314,7 @@ final class GedcomExporterTest extends TestCase
     private function person(int $uid, array $values = []): array
     {
         $person = ['uid' => $uid, 'label_name' => 'Person ' . $uid, 'gender' => 'f', 'mother' => '', 'father' => '', 'image' => 0, 'media' => 0, 'address_in_use' => 0];
-        $texts = ['birth_name', 'death_reason', 'profession', 'denomination', 'education', 'life_location', 'city', 'address', 'phone', 'mobile', 'email', 'source_general', 'comment'];
+        $texts = ['birth_name', 'nickname', 'death_reason', 'profession', 'denomination', 'education', 'life_location', 'city', 'address', 'phone', 'mobile', 'email', 'source_general', 'comment'];
 
         return [...$person, ...array_fill_keys($texts, ''), ...$this->event('birth'), ...$this->event('baptism'), ...$this->event('death'), ...$this->event('burial'), ...$values];
     }

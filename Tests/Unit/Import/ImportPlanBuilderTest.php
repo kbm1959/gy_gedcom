@@ -57,6 +57,7 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(['Anna', 'Maria'], $person->references['first_name']['keys']);
         self::assertSame('von Selmer', $person->getKey('birth_name'));
         self::assertSame('Jr.', $person->getKey('name_suffix'));
+        self::assertSame('Anni', $person->fields['nickname']);
         self::assertSame(['Magd', 'Köchin'], $person->references['profession']['keys']);
         self::assertSame('ev.', $person->getKey('denomination'));
         self::assertSame('f', $person->fields['gender']);
@@ -70,11 +71,35 @@ final class ImportPlanBuilderTest extends TestCase
             $plan->places[$person->getKey('birth_location')]->fields
         );
         self::assertSame(
-            "first\n\nshared\n\nName, Nickname: Anni (GEDCOM: NAME.NICK)\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)\nEmigration: 1880, New York (GEDCOM: EMIG)\nDeath: Y (GEDCOM: DEAT)",
+            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)\nEmigration: 1880, New York (GEDCOM: EMIG)\nDeath: Y (GEDCOM: DEAT)",
             $person->fields['comment']
         );
         self::assertSame('AUTH: Pfarrer (GEDCOM: AUTH)', $plan->sources['S1']->fields['s_comment']);
-        self::assertSame(['SOUR.AUTH', 'INDI.NAME.NICK', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG', 'INDI.DEAT'], array_column($plan->withoutField, 'path'));
+        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG', 'INDI.DEAT'], array_column($plan->withoutField, 'path'));
+    }
+
+    public function testNicknames(): void
+    {
+        $long = str_repeat('x', 101);
+        $people = $this->plan(<<<GED
+            0 @I1@ INDI
+            1 NAME John /Kennedy/
+            2 NICK "Jack"
+            2 NICK Johnny
+            0 @I2@ INDI
+            1 NAME John /Kennedy/
+            2 NICK $long
+            0 @I3@ INDI
+            1 NAME Rose /Kennedy/
+            2 TYPE married
+            2 NICK Rosie
+            GED)->people;
+
+        self::assertSame('Jack', $people['I1']->fields['nickname']);
+        self::assertSame('Name, Nickname: Johnny (GEDCOM: NAME.NICK)', $people['I1']->fields['comment']);
+        self::assertArrayNotHasKey('nickname', $people['I2']->fields);
+        self::assertStringContainsString('NAME.NICK', (string)$people['I2']->fields['comment']);
+        self::assertSame('Rosie', $people['I3']->fields['nickname']);
     }
 
     public function testRedundantTypesAreNoComment(): void

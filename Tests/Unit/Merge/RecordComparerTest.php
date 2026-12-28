@@ -22,6 +22,7 @@ final class RecordComparerTest extends TestCase
         $result = $this->compare(<<<'GED'
             0 @A@ INDI
             1 NAME Anna Maria /Eisen/
+            2 NICK Anni
             1 SEX F
             1 BIRT
             2 DATE 12 MAR 1850
@@ -49,6 +50,7 @@ final class RecordComparerTest extends TestCase
             'death difference: 1900 > 1901',
             'death_location addition:  > Trier',
             'profession addition: Köchin > Magd',
+            'nickname addition:  > Anni',
             'comment addition:  > new line',
             'father addition:  > Jakob Eisen (+)',
         ], $result['changes']);
@@ -93,7 +95,7 @@ final class RecordComparerTest extends TestCase
                 $events[$event . '_' . $part] = 0;
             }
         }
-        $person = $events + array_fill_keys(['title', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
+        $person = $events + array_fill_keys(['title', 'nickname', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
         $tree = new FamilyTree(
             [
                 1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.'] + $person,

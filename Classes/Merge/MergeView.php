@@ -19,7 +19,7 @@ final class MergeView
     /**
      * @param array<string, int> $counts Number of people by view
      * @param list<array{person:Description, choice:string, isRefused:bool, match:PersonMatch|null, other:Description|null,
-     *     options:list<Description>, candidates:list<array{match:PersonMatch, other:Description}>, changes:list<Change>}> $rows
+     *     options:list<Description>, candidates:list<array{match:PersonMatch, other:Description}>, changes:list<Change>, shown:string}> $rows
      */
     public function __construct(
         public readonly string $name,

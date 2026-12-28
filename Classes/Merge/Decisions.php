@@ -20,6 +20,11 @@ final class Decisions
     public bool $withNewPeople = true;
     /** Whether uncertain people are left out if the user decided nothing else */
     public bool $skipUncertain = false;
+    public bool $withPhotos = true;
+    /** Identifier of the person whose branch is merged, empty for the whole file */
+    public string $branchPerson = '';
+    /** One of the scopes of {@see Branch} */
+    public string $branchScope = Branch::BOTH;
 
     public static function fromJson(string $json): self
     {
@@ -30,6 +35,9 @@ final class Decisions
             $decisions->fields = $data['fields'] ?? [];
             $decisions->withNewPeople = $data['withNewPeople'] ?? true;
             $decisions->skipUncertain = $data['skipUncertain'] ?? false;
+            $decisions->withPhotos = $data['withPhotos'] ?? true;
+            $decisions->branchPerson = $data['branchPerson'] ?? '';
+            $decisions->branchScope = $data['branchScope'] ?? Branch::BOTH;
         }
 
         return $decisions;
@@ -41,7 +49,17 @@ final class Decisions
     }
 
     /**
-     * Reads the rows of a submitted page. Each row contains one person of the file and the changes shown there.
+     * @param string $person For example "@I12@ Anna Eisen (1850)" or only "I12"
+     */
+    public function setBranch(string $person, string $scope): void
+    {
+        $this->branchPerson = preg_match('/^\s*@([^@]+)@/', $person, $matches) === 1 ? $matches[1] : trim($person);
+        $this->branchScope = in_array($scope, Branch::SCOPES, true) ? $scope : Branch::BOTH;
+    }
+
+    /**
+     * Reads the rows of a submitted page. Each row contains one person of the file. "shown" contains the keys
+     * of the changes shown there and whether they are used by default, for example "birth:1 death:0".
      *
      * @param array<mixed> $rows
      */
@@ -66,7 +84,8 @@ final class Decisions
             }
 
             $taken = is_array($row['take'] ?? null) ? $row['take'] : [];
-            foreach (is_array($row['shown'] ?? null) ? $row['shown'] : [] as $key => $isDefault) {
+            foreach (array_filter(explode(' ', is_string($row['shown'] ?? null) ? $row['shown'] : '')) as $shown) {
+                [$key, $isDefault] = [...explode(':', $shown), ''];
                 $isTaken = isset($taken[$key]);
                 if ($isTaken === ($isDefault === '1')) {
                     unset($this->fields[$id][$key]);

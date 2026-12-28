@@ -223,8 +223,16 @@ final class ImportController
 
     private function renderForm(ServerRequestInterface $request, string $error = '', string $argument = ''): ResponseInterface
     {
+        $user = $this->getBackendUser();
+        $merges = [];
+        foreach ($user->isAdmin() && $user->workspace === 0 ? $this->pendingFiles->findKept((int)$user->user['uid']) : [] as $merge) {
+            $merges[] = [...$merge, 'tree' => $this->familyTreeFinder->find($merge['folder'], $user)['title'] ?? ''];
+        }
+
         return $this->createModuleTemplate($request)
             ->assignMultiple([
+                'merges' => $merges,
+                'keptDays' => PendingFiles::MAX_DAYS_KEPT,
                 'error' => $error,
                 'argument' => $argument,
                 'maxFileSize' => $this->formatSize(ImportFile::MAX_GEDCOM_SIZE),

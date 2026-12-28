@@ -8,7 +8,6 @@ use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Imaging\ImageManipulation\CropVariantCollection;
 
 /**
  * Saves the records of an import plan
@@ -46,7 +45,7 @@ final class ImportWriter
         'furtherrelation' => ['rself', 'relation'],
     ];
     private const TEXT_FIELDS = [
-        'person' => ['death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
+        'person' => ['nickname', 'death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
         'marriage' => ['m_comment'],
         'furtherrelation' => ['r_comment'],
         'location' => ['lo_comment', 'location_link', 'latitude', 'longitude'],
@@ -60,8 +59,10 @@ final class ImportWriter
     /** @var array<string, array<int|string, int>> Uids of new records by table and key */
     private array $created = [];
 
-    public function __construct(private readonly ConnectionPool $connectionPool)
-    {
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly PhotoReferenceWriter $photoReferenceWriter
+    ) {
     }
 
     /**
@@ -261,7 +262,7 @@ final class ImportWriter
             }
             $row['label_name'] = PersonLabel::build($person->getKey('birth_name'), implode(' ', $person->references['first_name']['keys'] ?? []), $person->fields, $unknown);
             $uid = $this->uids['person'][$id] = $this->create('person', $folder, (string)$id, [...$row, ...$numbers[$id] ?? []]);
-            $this->writePhotos($uid, $folder, $photos[$id] ?? [], $files);
+            $this->photoReferenceWriter->write($this->connection, $uid, $folder, $photos[$id] ?? [], $files);
 
             foreach (self::LINK_TABLES as $field => $table) {
                 foreach ($this->resolve($person, $field) as $index => $foreignUid) {
@@ -273,49 +274,6 @@ final class ImportWriter
             foreach (array_chunk($rows, 500) as $chunk) {
                 $this->connection->bulkInsert($table, $chunk, ['uid_local', 'uid_foreign', 'sorting']);
             }
-        }
-    }
-
-    /**
-     * @param list<array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string}> $photos
-     * @param array<string, int> $files
-     */
-    private function writePhotos(int $person, int $folder, array $photos, array $files): void
-    {
-        $sorting = [];
-        foreach ($photos as $photo) {
-            $this->connection->insert('sys_file_reference', [
-                'pid' => $folder,
-                'crdate' => $this->now,
-                'tstamp' => $this->now,
-                'uid_local' => $files[$photo['media']],
-                'uid_foreign' => $person,
-                'tablenames' => self::PREFIX . 'person',
-                'fieldname' => $photo['field'],
-                'sorting_foreign' => $sorting[$photo['field']] = ($sorting[$photo['field']] ?? 0) + 1,
-                'title' => $photo['title'],
-                'description' => $photo['description'],
-                'alternative' => $photo['alternative'],
-                'crop' => $this->cleanCrop($photo['crop']),
-                'link' => '',
-            ]);
-        }
-    }
-
-    /**
-     * Returns null if the text does not describe a part of a photo.
-     */
-    private function cleanCrop(string $crop): ?string
-    {
-        if ($crop === '') {
-            return null;
-        }
-        try {
-            $variants = CropVariantCollection::create($crop);
-
-            return $variants->asArray() === [] ? null : (string)$variants;
-        } catch (\Throwable) {
-            return null;
         }
     }
 

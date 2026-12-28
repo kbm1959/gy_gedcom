@@ -13,13 +13,17 @@ use KBM\GyGedcom\Tree\FamilyTree;
  */
 final class MergePlanner
 {
-    public function build(ImportPlan $plan, FamilyTree $tree, MatchResult $matches, Comparison $comparison): MergePlan
+    /**
+     * @param array<string, int> $files Uids of photos that already exist in the family tree, by key of the import plan
+     */
+    public function build(ImportPlan $plan, FamilyTree $tree, MatchResult $matches, Comparison $comparison, array $files = []): MergePlan
     {
-        $known = array_map(static fn (PersonMatch $match): int => $match->uid, $matches->certain);
+        $known = $matches->getKnownPeople();
         $included = $known + array_fill_keys($matches->new, 0);
         $isIncluded = static fn (string $id): bool => isset($included[$id]);
 
         $additions = new ImportPlan();
+        $additions->isOwnFile = $plan->isOwnFile;
         foreach ($matches->new as $id) {
             $person = clone $plan->people[$id];
             foreach (['father', 'mother'] as $role) {
@@ -28,15 +32,20 @@ final class MergePlanner
                 }
             }
             $additions->people[$id] = $person;
+            if (isset($plan->photos[$id])) {
+                $additions->photos[$id] = $plan->photos[$id];
+            }
         }
 
         $updates = $refused = [];
-        foreach ($comparison->changes as $changes) {
+        foreach ($comparison->changes as $id => $changes) {
             foreach ($changes as $change) {
                 if ($change->field === 'partner') {
                     if (!$change->isTaken) {
                         $refused[] = $change->draft;
                     }
+                } elseif ($change->isTaken && $change->photo !== null) {
+                    $additions->photos[$id][] = $change->photo;
                 } elseif ($change->isTaken) {
                     $updates[] = $change;
                 }
@@ -51,8 +60,11 @@ final class MergePlanner
             $additions->relations[] = $plan->relations[$index];
         }
         $this->addUsedRecords($plan, $additions, $updates);
+        foreach ($additions->photos as $photos) {
+            $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
+        }
 
-        return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates));
+        return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates), array_intersect_key($files, $additions->media));
     }
 
     /**

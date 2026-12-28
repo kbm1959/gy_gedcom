@@ -24,6 +24,7 @@ final class ImportPlanBuilder
     /** Values that only repeat what the field is, by path */
     private const REDUNDANT = ['NAME.TYPE' => 'birth', 'MARR.TYPE' => 'marriage'];
     private const MAX_NAME_LENGTH = 255;
+    private const MAX_NICKNAME_LENGTH = 100;
     private const MAX_EXAMPLE_LENGTH = 120;
     /** Comments of further relations, which the export recognizes as foster and adoptive parents */
     private const PARENTS = [
@@ -234,6 +235,13 @@ final class ImportPlanBuilder
         } else {
             // Only the name after the marriage is known.
             $given = $marriedNames === [] ? '' : $this->splitName($marriedNames[0])['given'];
+        }
+        // Longer texts go to the comment, like everything without a field.
+        $nameNode = $name ?? $marriedNames[0] ?? null;
+        $nickname = trim($this->toLine($nameNode?->getValue('NICK') ?? ''), '" ');
+        if ($nameNode !== null && $nickname !== '' && mb_strlen($nickname) <= self::MAX_NICKNAME_LENGTH) {
+            $this->take($nameNode, 'NICK');
+            $draft->fields['nickname'] = $nickname;
         }
         foreach (preg_split('/[\s,]+/u', $given, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $givenName) {
             $this->addNameText($draft, 'first_name', 'givennames', $givenName);

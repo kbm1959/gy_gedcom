@@ -17,6 +17,7 @@ final class MergeDraft
     /**
      * @param array<int|string, PersonProfile> $filePeople
      * @param array<int, PersonProfile> $treePeople
+     * @param bool $isBranchUnknown Whether the person whose branch should be merged does not exist
      */
     public function __construct(
         public readonly GedcomDocument $document,
@@ -28,7 +29,8 @@ final class MergeDraft
         public readonly MatchResult $matches,
         public readonly Comparison $comparison,
         public readonly MergePlan $plan,
-        public readonly Decisions $decisions
+        public readonly Decisions $decisions,
+        public readonly bool $isBranchUnknown = false
     ) {
     }
 
@@ -37,7 +39,7 @@ final class MergeDraft
      */
     public function isReady(): bool
     {
-        return $this->matches->uncertain === [] && $this->plan->loop === [] && !$this->plan->isEmpty();
+        return !$this->isBranchUnknown && $this->matches->uncertain === [] && $this->plan->loop === [] && !$this->plan->isEmpty();
     }
 
     /**

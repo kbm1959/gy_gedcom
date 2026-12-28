@@ -20,6 +20,8 @@ final class ImportFile
     private const MAX_FILES = 50000;
 
     private int $unpackedSize = 0;
+    /** @var array<string, string> Results of getHash(), so they can be kept for the next request */
+    public array $hashes = [];
 
     /**
      * @param array<string, int> $entries Number of the files in the archive by their path, in lower case
@@ -123,6 +125,31 @@ final class ImportFile
         return array_map(strval(...), array_keys($this->entries));
     }
 
+    public function getSize(string $path): int
+    {
+        return $this->archive?->statIndex($this->entries[$path])['size'] ?? -1;
+    }
+
+    /**
+     * Returns the SHA-1 value of the content, or an empty text if the file is damaged or too large.
+     */
+    public function getHash(string $path): string
+    {
+        if (isset($this->hashes[$path])) {
+            return $this->hashes[$path];
+        }
+        $source = $this->getSize($path) > self::MAX_FILE_SIZE ? false : $this->archive?->getStreamIndex($this->entries[$path]) ?? false;
+        if ($source === false) {
+            return $this->hashes[$path] = '';
+        }
+        $context = hash_init('sha1');
+        // The real content may be larger than announced.
+        $size = hash_update_stream($context, $source, self::MAX_FILE_SIZE + 1);
+        fclose($source);
+
+        return $this->hashes[$path] = $size === $this->getSize($path) ? hash_final($context) : '';
+    }
+
     /**
      * Unpacks a file. The announced size may be wrong, so the size is checked while writing.
      *
@@ -144,9 +171,8 @@ final class ImportFile
         fclose($source);
         fclose($destination);
         $this->unpackedSize += (int)$size;
-        $expectedSize = $this->archive?->statIndex($this->entries[$path])['size'] ?? -1;
 
-        return $size !== false && $size <= $limit && $isComplete && $size === $expectedSize;
+        return $size !== false && $size <= $limit && $isComplete && $size === $this->getSize($path);
     }
 
     /**

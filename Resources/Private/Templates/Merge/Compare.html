@@ -5,7 +5,7 @@
 	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
 	<f:render partial="Tabs" arguments="{active: 'import', id: id}" />
 	<h1><f:translate key="{labels}merge.title" arguments="{0: fileName, 1: tree}" /></h1>
-	<p><strong><f:translate key="{labels}merge.nothingSaved" /></strong> <f:translate key="{labels}merge.keep" /></p>
+	<p><strong><f:translate key="{labels}merge.nothingSaved" /></strong> <f:translate key="{labels}merge.keep" arguments="{0: keptDays}" /></p>
 
 	<f:if condition="{isChanged}">
 		<div class="alert alert-warning" role="alert">
@@ -49,7 +49,7 @@
 									<f:if condition="{row.match}">
 										<f:render section="Person" arguments="{person: row.other, mark: '#{row.other.id}', labels: labels}" />
 										<f:render section="Reasons" arguments="{match: row.match, labels: labels}" />
-										<f:render section="Changes" arguments="{changes: row.changes, index: iterator.index, labels: labels}" />
+										<f:render section="Changes" arguments="{changes: row.changes, shown: row.shown, index: iterator.index, labels: labels, parameters: parameters}" />
 									</f:if>
 								</td>
 								<td><f:render section="Decision" arguments="{row: row, index: iterator.index, view: view, labels: labels}" /></td>
@@ -77,7 +77,12 @@
 	<ul>
 		<f:for each="{counts}" as="count" key="key"><li>{count} <f:translate key="{labels}merge.plan.{key}" /></li></f:for>
 	</ul>
-	<f:if condition="{hasPhotos}"><p><f:translate key="{labels}merge.photos" /></p></f:if>
+	<f:if condition="{isPhotoFileMissing}"><p><f:translate key="{labels}merge.photos" /></p></f:if>
+	<f:for each="{messages}" as="message">
+		<div class="alert alert-info"><strong><f:translate key="{labels}message.{message.key}" /></strong> ({message.count})
+			<ul class="mb-0"><f:for each="{message.examples}" as="example"><li>{example.detail}</li></f:for><f:if condition="{message.count} > {message.examples -> f:count()}"><li>…</li></f:if></ul>
+		</div>
+	</f:for>
 
 	<form action="{f:be.uri(route: 'gy_gedcom.decide', parameters: '{id: id, view: view.name}')}" method="post" class="mb-3">
 		<input type="hidden" name="upload" value="{upload}">
@@ -91,10 +96,35 @@
 			<input class="form-check-input" type="checkbox" id="gy-skip" name="skipUncertain" value="1"{f:if(condition: decisions.skipUncertain, then: ' checked')}>
 			<label class="form-check-label" for="gy-skip"><f:translate key="{labels}merge.skipUncertain" /></label>
 		</div>
+		<f:if condition="{hasPhotos} && !{isPhotoFileMissing}">
+			<f:then>
+				<div class="form-check">
+					<input class="form-check-input" type="checkbox" id="gy-photos" name="withPhotos" value="1"{f:if(condition: decisions.withPhotos, then: ' checked')}>
+					<label class="form-check-label" for="gy-photos"><f:translate key="{labels}merge.withPhotos" /></label>
+				</div>
+			</f:then>
+			<f:else><input type="hidden" name="withPhotos" value="1"></f:else>
+		</f:if>
+		<div class="row mt-2">
+			<div class="form-group col-md-6">
+				<label class="form-label" for="gy-branch"><f:translate key="{labels}merge.branch" /></label>
+				<input class="form-control" type="text" id="gy-branch" name="branchPerson" value="{branchPerson}" list="gy-branch-people" autocomplete="off" aria-describedby="gy-branch-hint">
+				<datalist id="gy-branch-people"><f:for each="{branchPeople}" as="name" key="personId"><option value="@{personId}@ {name}"></option></f:for></datalist>
+				<div class="form-text" id="gy-branch-hint"><f:translate key="{labels}merge.branch.description" /></div>
+			</div>
+			<div class="form-group col-md-6">
+				<label class="form-label" for="gy-scope"><f:translate key="{labels}merge.scope" /></label>
+				<select class="form-select" id="gy-scope" name="branchScope">
+					<f:for each="{scopes}" as="scope"><option value="{scope}"{f:if(condition: '{scope} == {decisions.branchScope}', then: ' selected')}><f:translate key="{labels}merge.scope.{scope}" /></option></f:for>
+				</select>
+			</div>
+		</div>
 		<input type="hidden" name="isComplete" value="1">
 		<button class="btn btn-default btn-sm mt-2"><f:translate key="{labels}merge.apply" /></button>
 	</form>
 
+	<f:if condition="{isBranchUnknown}"><div class="alert alert-danger"><f:translate key="{labels}merge.branchUnknown" arguments="{0: decisions.branchPerson}" /></div></f:if>
+	<f:if condition="{outsideCount}"><p><f:translate key="{labels}merge.outside" arguments="{0: outsideCount}" /></p></f:if>
 	<f:if condition="{plan.loop}">
 		<div class="alert alert-danger"><f:translate key="{labels}merge.loop" /> <f:for each="{plan.loop}" as="name" iteration="iterator">{name}<f:if condition="{iterator.isLast}"><f:else>; </f:else></f:if></f:for></div>
 	</f:if>
@@ -104,6 +134,14 @@
 				<input type="hidden" name="upload" value="{upload}">
 				<input type="hidden" name="tree" value="{folder}">
 				<input type="hidden" name="fingerprint" value="{fingerprint}">
+				<f:if condition="{needsPhotoFolder}">
+					<div class="form-group">
+						<label class="form-label" for="gy-photo-folder"><f:translate key="{labels}import.photoFolder" /></label>
+						<input class="form-control" type="text" id="gy-photo-folder" name="photoFolder" value="{photoFolder}" list="gy-photo-folders" autocomplete="off" aria-describedby="gy-photo-folder-hint">
+						<datalist id="gy-photo-folders"><f:for each="{photoFolders}" as="path"><option value="{path}"></option></f:for></datalist>
+						<div class="form-text" id="gy-photo-folder-hint"><f:translate key="{labels}import.photoFolder.description" /></div>
+					</div>
+				</f:if>
 				<div class="form-check form-group">
 					<input class="form-check-input" type="checkbox" id="gy-confirm" name="confirm" value="1" required>
 					<label class="form-check-label" for="gy-confirm"><f:translate key="{labels}merge.confirm" arguments="{0: tree}" /></label>
@@ -137,11 +175,11 @@
 
 <f:section name="Changes">
 	<f:variable name="kindColors" value="{addition: 'success', moreExact: 'info', difference: 'warning'}" />
+	<input type="hidden" name="rows[{index}][shown]" value="{shown}">
 	<f:if condition="{changes}"><f:else><p class="mt-2 mb-0"><f:translate key="{labels}merge.unchanged" /></p></f:else></f:if>
 	<f:for each="{changes}" as="change">
 		<div class="form-check mt-1">
 			<input class="form-check-input" type="checkbox" id="gy-{index}-{change.key}" name="rows[{index}][take][{change.key}]" value="1"{f:if(condition: change.isTaken, then: ' checked')}>
-			<input type="hidden" name="rows[{index}][shown][{change.key}]" value="{f:if(condition: change.default, then: 1, else: 0)}">
 			<label class="form-check-label" for="gy-{index}-{change.key}">
 				<span class="badge badge-{kindColors.{change.kind.value}}"><f:translate key="{labels}merge.kind.{change.kind.value}" /></span>
 				<f:translate key="{labels}merge.field.{change.field}" /><f:if condition="{change.detail}"> ({change.detail})</f:if>:
@@ -150,6 +188,9 @@
 					<f:else>{change.treeValue} → {change.fileValue}</f:else>
 				</f:if>
 			</label>
+			<f:if condition="{change.photo}">
+				<f:be.link route="gy_gedcom.photo" parameters="{id: parameters.id, upload: parameters.upload, tree: parameters.tree, photo: change.photo.entry}" target="_blank"><f:translate key="{labels}merge.showPhoto" /></f:be.link>
+			</f:if>
 		</div>
 	</f:for>
 </f:section>

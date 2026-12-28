@@ -12,7 +12,7 @@ use KBM\GyGedcom\Gedcom\Message;
 final class PhotoMatcher
 {
     /** Number of files genealogy allows in its fields */
-    private const MAX_FILES = ['image' => 25, 'media' => 1, 'media_poster' => 1];
+    public const MAX_FILES = ['image' => 25, 'media' => 1, 'media_poster' => 1];
 
     /**
      * @param list<string> $imageTypes Allowed file extensions of photos

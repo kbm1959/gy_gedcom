@@ -84,6 +84,10 @@ final class MergeUndo
             foreach ($update['counters'] as $field => $count) {
                 $columns[$field] = max(0, (int)$row[$field] - $count);
             }
+            // Merges of older versions have no photos.
+            foreach (array_count_values($this->deletePhotos($update['photos'] ?? [])) as $field => $count) {
+                $columns[$field] = max(0, (int)$row[$field] - $count);
+            }
             if ($update['newLabel'] !== $update['label']) {
                 $columns['label_name'] = $isComplete && $row['label_name'] === $update['newLabel']
                     ? $update['label']
@@ -93,6 +97,22 @@ final class MergeUndo
                 $connection->update(self::PREFIX . $update['table'], [...$columns, 'tstamp' => $GLOBALS['EXEC_TIME']], ['uid' => $update['uid']]);
             }
         }
+    }
+
+    /**
+     * @param array<int, string> $photos Fields by uid of the reference
+     * @return list<string> Fields of the photos that still existed
+     */
+    private function deletePhotos(array $photos): array
+    {
+        $fields = [];
+        foreach ($photos as $uid => $field) {
+            if ($this->getConnection()->update('sys_file_reference', ['deleted' => 1, 'tstamp' => $GLOBALS['EXEC_TIME']], ['uid' => $uid, 'deleted' => 0]) === 1) {
+                $fields[] = $field;
+            }
+        }
+
+        return $fields;
     }
 
     /**

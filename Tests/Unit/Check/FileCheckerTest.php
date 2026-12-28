@@ -35,7 +35,7 @@ final class FileCheckerTest extends TestCase
 
         self::assertSame(['people' => 1, 'families' => 0, 'places' => 1, 'sources' => 0, 'notes' => 0, 'media' => 1], $result->counts);
         self::assertSame(
-            [['INDI.NAME.NICK', false, 'Anni'], ['INDI.NAME', true, 'Anna /Eisen/'], ['INDI.EMIG', false, '1920, New York']],
+            [['INDI.NAME', true, 'Anna /Eisen/'], ['INDI.EMIG', false, '1920, New York']],
             array_map(static fn (array $entry): array => [$entry['path'], $entry['isRepeated'], $entry['example']], $result->withoutField)
         );
         self::assertSame([], $result->messages);

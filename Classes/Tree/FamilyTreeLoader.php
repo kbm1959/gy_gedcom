@@ -44,7 +44,7 @@ final class FamilyTreeLoader
 
     /**
      * @param non-empty-list<int> $folders
-     * @param bool $withHidden Whether hidden people, marriages and relations are included
+     * @param bool $withHidden Whether hidden people, marriages, relations and photos are included
      */
     public function load(array $folders, bool $withHidden = false): FamilyTree
     {
@@ -59,7 +59,7 @@ final class FamilyTreeLoader
             array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS))),
             array_map($this->loadLinks(...), self::LINK_TABLES),
             $this->countAll($folders) - count($people),
-            ...$this->photoLoader->load($folders)
+            ...$this->photoLoader->load($folders, $withHidden)
         );
     }
 
