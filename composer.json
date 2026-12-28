@@ -9,8 +9,8 @@
         "ext-intl": "*",
         "ext-mbstring": "*",
         "kbm/genealogy": "*",
-        "typo3/cms-backend": "^13.4",
-        "typo3/cms-core": "^13.4"
+        "typo3/cms-backend": "^13.4 || ^14.3",
+        "typo3/cms-core": "^13.4 || ^14.3"
     },
     "autoload": {
         "psr-4": {
