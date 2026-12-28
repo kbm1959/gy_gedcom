@@ -1,0 +1,69 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+	<f:render partial="Tabs" arguments="{active: 'import', id: id}" />
+	<h1><f:translate key="{labels}check.title" arguments="{0: fileName}" /></h1>
+	<p>
+		<f:translate key="{labels}check.file" arguments="{0: '{version -> f:or(alternative: \'?\')}', 1: encoding, 2: '{program -> f:or(alternative: \'?\')}', 3: lineCount}" /><br>
+		<strong><f:translate key="{labels}check.nothingSaved" /></strong>
+	</p>
+	<p><f:be.link route="gy_gedcom.import" parameters="{id: id}" class="btn btn-default"><f:translate key="{labels}check.other" /></f:be.link></p>
+
+	<div class="table-fit">
+		<table class="table">
+			<thead><tr><f:for each="{result.counts}" as="count" key="key"><th><f:translate key="{labels}count.{key}" /></th></f:for></tr></thead>
+			<tbody><tr><f:for each="{result.counts}" as="count"><td>{count}</td></f:for></tr></tbody>
+		</table>
+	</div>
+	<f:if condition="{result.counts.media}"><p><f:translate key="{labels}check.media" /></p></f:if>
+
+	<f:if condition="{targets} || {mayCreate}">
+		<f:then>
+			<h2 class="mt-4"><f:translate key="{labels}import.title" /></h2>
+			<form action="{f:be.uri(route: 'gy_gedcom.run', parameters: '{id: id}')}" method="post">
+				<input type="hidden" name="upload" value="{upload}">
+				<div class="row">
+					<div class="form-group col-md-6">
+						<label class="form-label" for="gy-folder"><f:translate key="{labels}import.folder" /></label>
+						<select class="form-select" id="gy-folder" name="folder" aria-describedby="gy-folder-hint">
+							<f:if condition="{mayCreate}"><option value="0"><f:translate key="{labels}import.newTree" /></option></f:if>
+							<f:for each="{targets}" as="path" key="uid"><option value="{uid}"{f:if(condition: '{uid} == {id}', then: ' selected')}>{path}</option></f:for>
+						</select>
+						<div class="form-text" id="gy-folder-hint"><f:translate key="{labels}import.folder.description" /></div>
+					</div>
+					<f:if condition="{mayCreate}">
+						<div class="form-group col-md-6">
+							<label class="form-label" for="gy-title"><f:translate key="{labels}import.newTitle" /></label>
+							<input class="form-control" type="text" id="gy-title" name="title" value="{title}" maxlength="255" aria-describedby="gy-title-hint">
+							<div class="form-text" id="gy-title-hint"><f:translate key="{labels}import.newTitle.description" /></div>
+						</div>
+					</f:if>
+				</div>
+				<button class="btn btn-primary"><f:translate key="{labels}import.start" arguments="{0: result.counts.people}" /></button>
+			</form>
+		</f:then>
+		<f:else>
+			<div class="alert alert-warning"><f:translate key="{labels}import.{f:if(condition: isImportable, then: 'noTarget', else: 'notImportable')}" /></div>
+		</f:else>
+	</f:if>
+
+	<f:render partial="Report" arguments="{messages: result.messages, withoutField: result.withoutField}" />
+
+	<f:if condition="{result.people}">
+		<h2><f:translate key="{labels}count.people" /></h2>
+		<f:if condition="{result.counts.people} > {maxPeople}"><p><f:translate key="{labels}check.firstPeople" arguments="{0: maxPeople, 1: result.counts.people}" /></p></f:if>
+		<div class="table-fit">
+			<table class="table table-striped table-hover">
+				<thead><tr><f:for each="{0: 'id', 1: 'name', 2: 'sex', 3: 'birth', 4: 'death', 5: 'parents', 6: 'partners'}" as="column"><th><f:translate key="{labels}column.{column}" /></th></f:for></tr></thead>
+				<tbody>
+					<f:for each="{result.people}" as="person">
+						<tr><f:for each="{person}" as="value"><td>{value}</td></f:for></tr>
+					</f:for>
+				</tbody>
+			</table>
+		</div>
+	</f:if>
+</f:section>
+</html>

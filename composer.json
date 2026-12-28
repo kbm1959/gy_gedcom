@@ -1,0 +1,30 @@
+{
+    "name": "kbm/gy-gedcom",
+    "type": "typo3-cms-extension",
+    "description": "Backend module to import and export GEDCOM files for the extension genealogy",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": "^8.2",
+        "ext-iconv": "*",
+        "ext-intl": "*",
+        "ext-mbstring": "*",
+        "kbm/genealogy": "*",
+        "typo3/cms-backend": "^13.4",
+        "typo3/cms-core": "^13.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "KBM\\GyGedcom\\": "Classes"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "KBM\\GyGedcom\\Tests\\": "Tests"
+        }
+    },
+    "extra": {
+        "typo3/cms": {
+            "extension-key": "gy_gedcom"
+        }
+    }
+}

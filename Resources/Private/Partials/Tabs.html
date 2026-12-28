@@ -1,0 +1,7 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<ul class="nav nav-tabs mb-4">
+	<f:for each="{export: 'gy_gedcom', import: 'gy_gedcom.import', history: 'gy_gedcom.history'}" as="route" key="tab">
+		<li class="nav-item"><f:be.link route="{route}" parameters="{id: id}" class="nav-link{f:if(condition: '{tab} == {active}', then: ' active')}"><f:translate key="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:tab.{tab}" /></f:be.link></li>
+	</f:for>
+</ul>
+</html>

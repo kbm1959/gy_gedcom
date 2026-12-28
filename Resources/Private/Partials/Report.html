@@ -1,0 +1,44 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+<h2 class="mt-4"><f:translate key="{labels}check.messages" /></h2>
+<f:if condition="{messages}">
+	<f:else><div class="alert alert-success"><f:translate key="{labels}check.noMessages" /></div></f:else>
+</f:if>
+<f:for each="{messages}" as="message">
+	<div class="alert alert-{f:if(condition: message.isError, then: 'danger', else: 'info')}">
+		<strong><f:translate key="{labels}message.{message.key}" /></strong> ({message.count})
+		<ul class="mb-0">
+			<f:for each="{message.examples}" as="example">
+				<f:if condition="{example.line} || {example.detail}">
+					<li><f:if condition="{example.line}"><f:translate key="{labels}check.line" arguments="{0: example.line}" /></f:if><f:if condition="{example.line} && {example.detail}">: </f:if>{example.detail}</li>
+				</f:if>
+			</f:for>
+			<f:if condition="{message.count} > {message.examples -> f:count()}"><li>…</li></f:if>
+		</ul>
+	</div>
+</f:for>
+
+<f:if condition="{withoutField}">
+	<h2 class="mt-4"><f:translate key="{labels}check.withoutField" /></h2>
+	<p><f:translate key="{labels}check.withoutField.description" /></p>
+	<div class="table-fit">
+		<table class="table table-striped">
+			<thead><tr><f:for each="{0: 'tag', 1: 'meaning', 2: 'count', 3: 'example'}" as="column"><th><f:translate key="{labels}column.{column}" /></th></f:for></tr></thead>
+			<tbody>
+				<f:for each="{withoutField}" as="entry">
+					<tr>
+						<td><code>{entry.path}</code></td>
+						<td>
+							<f:translate key="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang_tags.xlf:{entry.tag}" default="–" />
+							<f:if condition="{entry.isRepeated}"><f:translate key="{labels}check.repeated" /></f:if>
+						</td>
+						<td>{entry.count}</td>
+						<td class="col-word-break"><f:translate key="{labels}check.line" arguments="{0: entry.line}" />: {entry.example}</td>
+					</tr>
+				</f:for>
+			</tbody>
+		</table>
+	</div>
+</f:if>
+
+</html>

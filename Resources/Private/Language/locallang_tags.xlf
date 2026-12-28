@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<xliff version="1.0">
+	<file source-language="en" datatype="plaintext" original="messages" date="2026-12-27T12:00:00Z" product-name="gy_gedcom">
+		<header/>
+		<body>
+			<trans-unit id="ABBR" resname="ABBR">
+				<source>Abbreviation</source>
+			</trans-unit>
+			<trans-unit id="ADDR" resname="ADDR">
+				<source>Address</source>
+			</trans-unit>
+			<trans-unit id="ADOP" resname="ADOP">
+				<source>Adoption</source>
+			</trans-unit>
+			<trans-unit id="AGE" resname="AGE">
+				<source>Age</source>
+			</trans-unit>
+			<trans-unit id="AGNC" resname="AGNC">
+				<source>Agency</source>
+			</trans-unit>
+			<trans-unit id="ALIA" resname="ALIA">
+				<source>Alias</source>
+			</trans-unit>
+			<trans-unit id="ANUL" resname="ANUL">
+				<source>Annulment</source>
+			</trans-unit>
+			<trans-unit id="ARVL" resname="ARVL">
+				<source>Arrival</source>
+			</trans-unit>
+			<trans-unit id="AUTH" resname="AUTH">
+				<source>Author</source>
+			</trans-unit>
+			<trans-unit id="BAPL" resname="BAPL">
+				<source>LDS baptism</source>
+			</trans-unit>
+			<trans-unit id="BAPM" resname="BAPM">
+				<source>Baptism</source>
+			</trans-unit>
+			<trans-unit id="BARM" resname="BARM">
+				<source>Bar mitzvah</source>
+			</trans-unit>
+			<trans-unit id="BASM" resname="BASM">
+				<source>Bas mitzvah</source>
+			</trans-unit>
+			<trans-unit id="BIRT" resname="BIRT">
+				<source>Birth</source>
+			</trans-unit>
+			<trans-unit id="BLES" resname="BLES">
+				<source>Blessing</source>
+			</trans-unit>
+			<trans-unit id="BURI" resname="BURI">
+				<source>Burial</source>
+			</trans-unit>
+			<trans-unit id="CALN" resname="CALN">
+				<source>Call number</source>
+			</trans-unit>
+			<trans-unit id="CAST" resname="CAST">
+				<source>Caste</source>
+			</trans-unit>
+			<trans-unit id="CAUS" resname="CAUS">
+				<source>Cause</source>
+			</trans-unit>
+			<trans-unit id="CENS" resname="CENS">
+				<source>Census</source>
+			</trans-unit>
+			<trans-unit id="CHR" resname="CHR">
+				<source>Christening</source>
+			</trans-unit>
+			<trans-unit id="CHRA" resname="CHRA">
+				<source>Adult christening</source>
+			</trans-unit>
+			<trans-unit id="CONF" resname="CONF">
+				<source>Confirmation</source>
+			</trans-unit>
+			<trans-unit id="CONL" resname="CONL">
+				<source>LDS confirmation</source>
+			</trans-unit>
+			<trans-unit id="CREM" resname="CREM">
+				<source>Cremation</source>
+			</trans-unit>
+			<trans-unit id="DATA" resname="DATA">
+				<source>Data</source>
+			</trans-unit>
+			<trans-unit id="DATE" resname="DATE">
+				<source>Date</source>
+			</trans-unit>
+			<trans-unit id="DEAT" resname="DEAT">
+				<source>Death</source>
+			</trans-unit>
+			<trans-unit id="DIV" resname="DIV">
+				<source>Divorce</source>
+			</trans-unit>
+			<trans-unit id="DIVF" resname="DIVF">
+				<source>Divorce filed</source>
+			</trans-unit>
+			<trans-unit id="DSCR" resname="DSCR">
+				<source>Physical description</source>
+			</trans-unit>
+			<trans-unit id="EDUC" resname="EDUC">
+				<source>Education</source>
+			</trans-unit>
+			<trans-unit id="EMAIL" resname="EMAIL">
+				<source>Email</source>
+			</trans-unit>
+			<trans-unit id="EMIG" resname="EMIG">
+				<source>Emigration</source>
+			</trans-unit>
+			<trans-unit id="ENDL" resname="ENDL">
+				<source>LDS endowment</source>
+			</trans-unit>
+			<trans-unit id="ENGA" resname="ENGA">
+				<source>Engagement</source>
+			</trans-unit>
+			<trans-unit id="EVEN" resname="EVEN">
+				<source>Other event</source>
+			</trans-unit>
+			<trans-unit id="FACT" resname="FACT">
+				<source>Other fact</source>
+			</trans-unit>
+			<trans-unit id="FAMC" resname="FAMC">
+				<source>Parents</source>
+			</trans-unit>
+			<trans-unit id="FAX" resname="FAX">
+				<source>Fax</source>
+			</trans-unit>
+			<trans-unit id="FCOM" resname="FCOM">
+				<source>First communion</source>
+			</trans-unit>
+			<trans-unit id="FONE" resname="FONE">
+				<source>Phonetic spelling</source>
+			</trans-unit>
+			<trans-unit id="FORM" resname="FORM">
+				<source>Format</source>
+			</trans-unit>
+			<trans-unit id="GRAD" resname="GRAD">
+				<source>Graduation</source>
+			</trans-unit>
+			<trans-unit id="HUSB" resname="HUSB">
+				<source>Husband</source>
+			</trans-unit>
+			<trans-unit id="IDNO" resname="IDNO">
+				<source>Identification number</source>
+			</trans-unit>
+			<trans-unit id="IMMI" resname="IMMI">
+				<source>Immigration</source>
+			</trans-unit>
+			<trans-unit id="MARB" resname="MARB">
+				<source>Marriage banns</source>
+			</trans-unit>
+			<trans-unit id="MARC" resname="MARC">
+				<source>Marriage contract</source>
+			</trans-unit>
+			<trans-unit id="MARL" resname="MARL">
+				<source>Marriage licence</source>
+			</trans-unit>
+			<trans-unit id="MARR" resname="MARR">
+				<source>Marriage</source>
+			</trans-unit>
+			<trans-unit id="MARS" resname="MARS">
+				<source>Marriage settlement</source>
+			</trans-unit>
+			<trans-unit id="NAME" resname="NAME">
+				<source>Name</source>
+			</trans-unit>
+			<trans-unit id="NATI" resname="NATI">
+				<source>Nationality</source>
+			</trans-unit>
+			<trans-unit id="NATU" resname="NATU">
+				<source>Naturalization</source>
+			</trans-unit>
+			<trans-unit id="NCHI" resname="NCHI">
+				<source>Number of children</source>
+			</trans-unit>
+			<trans-unit id="NICK" resname="NICK">
+				<source>Nickname</source>
+			</trans-unit>
+			<trans-unit id="NMR" resname="NMR">
+				<source>Number of marriages</source>
+			</trans-unit>
+			<trans-unit id="NOTE" resname="NOTE">
+				<source>Note</source>
+			</trans-unit>
+			<trans-unit id="OCCU" resname="OCCU">
+				<source>Occupation</source>
+			</trans-unit>
+			<trans-unit id="ORDN" resname="ORDN">
+				<source>Ordination</source>
+			</trans-unit>
+			<trans-unit id="PAGE" resname="PAGE">
+				<source>Page in the source</source>
+			</trans-unit>
+			<trans-unit id="PHON" resname="PHON">
+				<source>Phone</source>
+			</trans-unit>
+			<trans-unit id="PLAC" resname="PLAC">
+				<source>Place</source>
+			</trans-unit>
+			<trans-unit id="PROB" resname="PROB">
+				<source>Probate</source>
+			</trans-unit>
+			<trans-unit id="PROP" resname="PROP">
+				<source>Property</source>
+			</trans-unit>
+			<trans-unit id="PUBL" resname="PUBL">
+				<source>Publication</source>
+			</trans-unit>
+			<trans-unit id="QUAY" resname="QUAY">
+				<source>Quality of the source</source>
+			</trans-unit>
+			<trans-unit id="REFN" resname="REFN">
+				<source>Reference number</source>
+			</trans-unit>
+			<trans-unit id="RELI" resname="RELI">
+				<source>Religion</source>
+			</trans-unit>
+			<trans-unit id="REPO" resname="REPO">
+				<source>Archive</source>
+			</trans-unit>
+			<trans-unit id="RESI" resname="RESI">
+				<source>Residence</source>
+			</trans-unit>
+			<trans-unit id="RETI" resname="RETI">
+				<source>Retirement</source>
+			</trans-unit>
+			<trans-unit id="ROMN" resname="ROMN">
+				<source>Romanized spelling</source>
+			</trans-unit>
+			<trans-unit id="SEX" resname="SEX">
+				<source>Sex</source>
+			</trans-unit>
+			<trans-unit id="SLGC" resname="SLGC">
+				<source>LDS sealing to parents</source>
+			</trans-unit>
+			<trans-unit id="SLGS" resname="SLGS">
+				<source>LDS sealing to spouse</source>
+			</trans-unit>
+			<trans-unit id="SOUR" resname="SOUR">
+				<source>Source</source>
+			</trans-unit>
+			<trans-unit id="SSN" resname="SSN">
+				<source>Social security number</source>
+			</trans-unit>
+			<trans-unit id="STAT" resname="STAT">
+				<source>Status</source>
+			</trans-unit>
+			<trans-unit id="TEXT" resname="TEXT">
+				<source>Text of the source</source>
+			</trans-unit>
+			<trans-unit id="TIME" resname="TIME">
+				<source>Time</source>
+			</trans-unit>
+			<trans-unit id="TITL" resname="TITL">
+				<source>Title</source>
+			</trans-unit>
+			<trans-unit id="TYPE" resname="TYPE">
+				<source>Type</source>
+			</trans-unit>
+			<trans-unit id="WIFE" resname="WIFE">
+				<source>Wife</source>
+			</trans-unit>
+			<trans-unit id="WILL" resname="WILL">
+				<source>Will</source>
+			</trans-unit>
+			<trans-unit id="WWW" resname="WWW">
+				<source>Website</source>
+			</trans-unit>
+			<trans-unit id="RELA" resname="RELA">
+				<source>Relation</source>
+			</trans-unit>
+			<trans-unit id="PEDI" resname="PEDI">
+				<source>Kind of relation</source>
+			</trans-unit>
+			<trans-unit id="ASSO" resname="ASSO">
+				<source>Related person</source>
+			</trans-unit>
+			<trans-unit id="RESN" resname="RESN">
+				<source>Restriction</source>
+			</trans-unit>
+			<trans-unit id="CHIL" resname="CHIL">
+				<source>Child</source>
+			</trans-unit>
+			<trans-unit id="FAMS" resname="FAMS">
+				<source>Family</source>
+			</trans-unit>
+			<trans-unit id="_MARNM" resname="_MARNM">
+				<source>Married name</source>
+			</trans-unit>
+			<trans-unit id="MAP" resname="MAP">
+				<source>Coordinates</source>
+			</trans-unit>
+			<trans-unit id="_RUFNAME" resname="_RUFNAME">
+				<source>Call name</source>
+			</trans-unit>
+			<trans-unit id="RUFNAME" resname="RUFNAME">
+				<source>Call name</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

@@ -1,0 +1,333 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Import;
+
+use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Database\Connection;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+
+/**
+ * Saves the records of an import plan
+ *
+ * The records are written directly to the database, because the DataHandler of TYPO3 would need many minutes for a large
+ * family tree. Therefore, the permissions are checked here. Call {@see self::write()} in a transaction.
+ */
+final class ImportWriter
+{
+    private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
+
+    /** Columns with the text. Titles and suffixes have a long and a short form. */
+    private const NAME_COLUMNS = [
+        'surnames' => ['sn_name'],
+        'givennames' => ['gn_name'],
+        'titles' => ['title_long', 'title_short'],
+        'namesuffixes' => ['name_suffix_long', 'name_suffix_short'],
+        'denomination' => ['long_title'],
+        'profession' => ['profession'],
+    ];
+
+    /** Fields of a person that are stored in a table of their own. The field itself contains the number of records. */
+    private const LINK_TABLES = [
+        'first_name' => 'tx_genealogy_person_givennames_mm',
+        'title' => 'tx_genealogy_person_titles_mm',
+        'name_suffix' => 'tx_genealogy_person_namesuffixes_mm',
+    ];
+
+    private const REFERENCE_FIELDS = [
+        'person' => [
+            'birth_name', 'birth_location', 'birth_source', 'baptism_location', 'baptism_source', 'death_location', 'death_source',
+            'burial_location', 'burial_source', 'denomination', 'profession', 'city', 'life_location', 'mother', 'father',
+        ],
+        'marriage' => ['m_marriage_name', 'f_marriage_name', 'marriage_location', 'marriage_source', 'divorce_location', 'divorce_source', 'self', 'spouse'],
+        'furtherrelation' => ['rself', 'relation'],
+    ];
+    private const TEXT_FIELDS = [
+        'person' => ['death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
+        'marriage' => ['m_comment'],
+        'furtherrelation' => ['r_comment'],
+        'location' => ['lo_comment', 'location_link', 'latitude', 'longitude'],
+        'source' => ['s_comment', 'source_link'],
+    ];
+
+    private Connection $connection;
+    private int $now = 0;
+    /** @var array<string, array<int|string, int>> Uids by table and key */
+    private array $uids = [];
+    /** @var array<string, array<int|string, int>> Uids of new records by table and key */
+    private array $created = [];
+
+    public function __construct(private readonly ConnectionPool $connectionPool)
+    {
+    }
+
+    /**
+     * Returns the tables and fields the user is not allowed to write.
+     *
+     * @return list<string>
+     */
+    public function findMissingPermissions(ImportPlan $plan, BackendUserAuthentication $user): array
+    {
+        $fields = ['person' => [], 'marriage' => [], 'furtherrelation' => [], 'location' => [], 'source' => []];
+        foreach (['person' => $plan->people, 'marriage' => $plan->marriages, 'furtherrelation' => $plan->relations, 'location' => $plan->places, 'source' => $plan->sources] as $table => $drafts) {
+            foreach ($drafts as $draft) {
+                $used = array_filter($draft->fields, static fn (int|string $value): bool => $value !== '' && $value !== 0);
+                $fields[$table] += array_fill_keys([...array_keys($used), ...array_keys($draft->references)], true);
+            }
+            if ($drafts === []) {
+                unset($fields[$table]);
+            }
+        }
+        foreach (array_keys($plan->names) as $table) {
+            $fields[$table] = array_fill_keys(self::NAME_COLUMNS[$table], true);
+        }
+
+        $missing = [];
+        foreach ($fields as $table => $fieldsOfTable) {
+            $table = self::PREFIX . $table;
+            if (!$user->check('tables_modify', $table)) {
+                $missing[] = $table;
+                continue;
+            }
+            foreach (array_keys($fieldsOfTable) as $field) {
+                if (($GLOBALS['TCA'][$table]['columns'][$field]['exclude'] ?? false) && !$user->check('non_exclude_fields', $table . ':' . $field)) {
+                    $missing[] = $table . ':' . $field;
+                }
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param string $unknown Text for unknown parts of the label of a person
+     * @return array<string, array<int|string, int>> Uids of the new records by table and key. People have their
+     *     identifier in the file as key.
+     */
+    public function write(ImportPlan $plan, int $folder, int $dataFolder, string $unknown): array
+    {
+        $this->connection = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person');
+        $this->now = $GLOBALS['EXEC_TIME'];
+        $this->uids = $this->created = [];
+
+        foreach ($plan->names as $table => $names) {
+            $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder);
+        }
+        $this->writePlaces($plan->places, $dataFolder);
+        $this->writeSources($plan->sources, $dataFolder);
+        $this->writePeople($plan, $folder, $unknown);
+        $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', 'sorting_self', 'sorting_spouse');
+        $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', 'sorting_rself', 'sorting_relation');
+
+        return $this->created;
+    }
+
+    /**
+     * Uses existing names and creates the missing ones.
+     *
+     * @param list<string> $names
+     */
+    private function writeNames(string $table, array $names, int $dataFolder): void
+    {
+        $columns = self::NAME_COLUMNS[$table];
+        $existing = [];
+        // The long form is more specific, so it takes precedence over the short one.
+        foreach ($columns as $column) {
+            foreach ($this->fetch($table, $dataFolder) as $row) {
+                $existing[trim((string)$row[$column])] ??= (int)$row['uid'];
+            }
+        }
+        foreach ($names as $name) {
+            $this->uids[$table][$name] = $existing[$name] ?? $this->create($table, $dataFolder, $name, array_fill_keys($columns, $name));
+        }
+    }
+
+    /**
+     * @param array<string, RecordDraft> $places
+     */
+    private function writePlaces(array $places, int $dataFolder): void
+    {
+        $existing = [];
+        foreach ($this->fetch('location', $dataFolder) as $row) {
+            $existing[implode('|', [trim((string)$row['city']), (int)$row['zip'], (int)$row['country'], (int)$row['region']])] ??= (int)$row['uid'];
+        }
+        foreach ($places as $key => $place) {
+            $this->uids['location'][$key] = $existing[$key] ?? $this->create('location', $dataFolder, $key, $place->fields);
+        }
+    }
+
+    /**
+     * @param array<int|string, RecordDraft> $sources
+     */
+    private function writeSources(array $sources, int $dataFolder): void
+    {
+        $getKey = static fn (array $row): string => trim((string)$row['source']) . "\n" . trim((string)($row['s_comment'] ?? ''));
+        $existing = [];
+        foreach ($this->fetch('source', $dataFolder) as $row) {
+            $existing[$getKey($row)] ??= (int)$row['uid'];
+        }
+        foreach ($sources as $key => $source) {
+            $this->uids['source'][$key] = $existing[$getKey($source->fields)] ?? $this->create('source', $dataFolder, (string)$key, $source->fields);
+        }
+    }
+
+    private function writePeople(ImportPlan $plan, int $folder, string $unknown): void
+    {
+        $numbers = [];
+        foreach (['partners' => [$plan->marriages, 'self'], 'relation' => [$plan->relations, 'rself']] as $field => [$drafts, $self]) {
+            foreach ($drafts as $draft) {
+                $numbers[$draft->getKey($self)][$field] = ($numbers[$draft->getKey($self)][$field] ?? 0) + 1;
+            }
+        }
+
+        $links = [];
+        foreach ($this->sortParentsFirst($plan->people) as $id) {
+            $person = $plan->people[$id];
+            $row = $this->buildRow('person', $person);
+            foreach (self::LINK_TABLES as $field => $table) {
+                $row[$field] = count($this->resolve($person, $field));
+            }
+            $row['label_name'] = $this->buildLabel($person, $unknown);
+            $uid = $this->uids['person'][$id] = $this->create('person', $folder, (string)$id, [...$row, ...$numbers[$id] ?? []]);
+
+            foreach (self::LINK_TABLES as $field => $table) {
+                foreach ($this->resolve($person, $field) as $index => $foreignUid) {
+                    $links[$table][] = [$uid, $foreignUid, $index + 1];
+                }
+            }
+        }
+        foreach ($links as $table => $rows) {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                $this->connection->bulkInsert($table, $chunk, ['uid_local', 'uid_foreign', 'sorting']);
+            }
+        }
+    }
+
+    /**
+     * @param list<RecordDraft> $drafts
+     */
+    private function writeRelations(string $table, array $drafts, int $dataFolder, string $self, string $other, string $sortingSelf, string $sortingOther): void
+    {
+        $sorting = [];
+        foreach ($drafts as $index => $draft) {
+            $row = $this->buildRow($table, $draft);
+            $row[$sortingSelf] = $sorting[$draft->getKey($self)] = ($sorting[$draft->getKey($self)] ?? 0) + 1;
+            $row[$sortingOther] = $sorting[$draft->getKey($other)] = ($sorting[$draft->getKey($other)] ?? 0) + 1;
+            $this->create($table, $dataFolder, (string)$index, $row);
+        }
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    private function buildRow(string $table, RecordDraft $draft): array
+    {
+        $row = [...array_fill_keys(self::REFERENCE_FIELDS[$table], ''), ...$draft->fields];
+        foreach (self::REFERENCE_FIELDS[$table] as $field) {
+            $row[$field] = implode(',', $this->resolve($draft, $field));
+        }
+
+        return $row;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function resolve(RecordDraft $draft, string $field): array
+    {
+        $reference = $draft->references[$field] ?? null;
+        if ($reference === null) {
+            return [];
+        }
+
+        // Two names of a person may be the same record, for example the long and the short form of a title.
+        return array_values(array_unique(array_map(fn (string $key): int => $this->uids[$reference['table']][$key], $reference['keys'])));
+    }
+
+    /**
+     * Orders the people so that parents get their uid before their children need it.
+     *
+     * @param array<int|string, RecordDraft> $people
+     * @return list<int|string>
+     */
+    private function sortParentsFirst(array $people): array
+    {
+        $sorted = [];
+        foreach (array_keys($people) as $id) {
+            $path = [$id];
+            while ($path !== []) {
+                $current = $path[count($path) - 1];
+                $next = null;
+                foreach (['father', 'mother'] as $role) {
+                    $parent = $people[$current]->getKey($role);
+                    if ($parent !== '' && !isset($sorted[$parent])) {
+                        $next = $parent;
+                        break;
+                    }
+                }
+                if ($next === null) {
+                    $sorted[$current] = true;
+                    array_pop($path);
+                } elseif (in_array($next, array_map(strval(...), $path), true)) {
+                    throw new \RuntimeException('A person is their own ancestor.', 1798400002);
+                } else {
+                    $path[] = $next;
+                }
+            }
+        }
+
+        return array_keys($sorted);
+    }
+
+    /**
+     * Builds the same label as the extension genealogy, for example "Muster, Anna Maria (01.02.1803)".
+     */
+    private function buildLabel(RecordDraft $person, string $unknown): string
+    {
+        $day = (int)($person->fields['birth_day'] ?? 0);
+        $month = (int)($person->fields['birth_month'] ?? 0);
+        $year = (int)($person->fields['birth_year'] ?? 0);
+        $date = $day + $month + $year === 0 ? $unknown : sprintf(
+            '%s.%s.%s',
+            $day === 0 ? 'xx' : sprintf('%02d', $day),
+            $month === 0 ? 'xx' : sprintf('%02d', $month),
+            $year === 0 ? 'xxxx' : ($day > 0 && $month > 0 ? sprintf('%04d', $year) : $year)
+        );
+
+        return mb_substr(sprintf(
+            '%s, %s (%s)',
+            $person->getKey('birth_name') ?: $unknown,
+            implode(' ', $person->references['first_name']['keys'] ?? []) ?: $unknown,
+            $date
+        ), 0, 255);
+    }
+
+    /**
+     * @param array<string, int|string> $fields
+     */
+    private function create(string $table, int $pid, string $key, array $fields): int
+    {
+        $this->connection->insert(self::PREFIX . $table, [
+            ...array_fill_keys(self::TEXT_FIELDS[$table] ?? [], ''),
+            ...$fields,
+            'pid' => $pid,
+            'crdate' => $this->now,
+            'tstamp' => $this->now,
+            'sys_language_uid' => 0,
+        ]);
+
+        return $this->created[$table][$key] = (int)$this->connection->lastInsertId();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function fetch(string $table, int $folder): array
+    {
+        return $this->connection
+            ->select(['*'], self::PREFIX . $table, ['pid' => $folder, 'deleted' => 0, 'hidden' => 0, 'sys_language_uid' => 0], [], ['uid' => 'ASC'])
+            ->fetchAllAssociative();
+    }
+}

@@ -1,0 +1,16 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+	<f:render partial="Tabs" arguments="{active: 'export', id: id}" />
+	<h1><f:translate key="{labels}export.select" /></h1>
+	<f:if condition="{trees}">
+		<f:then>
+			<p><f:translate key="{labels}export.select.description" /></p>
+			<p><f:for each="{trees}" as="title" key="uid"><f:be.link route="gy_gedcom" parameters="{id: uid}" class="btn btn-default">{title}</f:be.link> </f:for></p>
+		</f:then>
+		<f:else><div class="alert alert-info"><f:translate key="{labels}export.noTree" /></div></f:else>
+	</f:if>
+</f:section>
+</html>

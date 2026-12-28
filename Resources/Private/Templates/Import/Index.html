@@ -1,0 +1,21 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+	<f:render partial="Tabs" arguments="{active: 'import', id: id}" />
+	<h1><f:translate key="{labels}index.title" /></h1>
+	<p><f:translate key="{labels}index.description" /></p>
+	<f:if condition="{error}">
+		<div class="alert alert-danger" role="alert"><f:translate key="{labels}{error}" arguments="{0: argument}" /></div>
+	</f:if>
+	<form action="{f:be.uri(route: 'gy_gedcom.check', parameters: {id: id})}" method="post" enctype="multipart/form-data">
+		<div class="form-group">
+			<label class="form-label" for="gy-gedcom-file"><f:translate key="{labels}index.file" /></label>
+			<input class="form-control" type="file" id="gy-gedcom-file" name="file" accept=".ged,.gedcom,.txt" aria-describedby="gy-gedcom-file-hint" required>
+			<div class="form-text" id="gy-gedcom-file-hint"><f:translate key="{labels}index.hint" arguments="{0: maxFileSize}" /></div>
+		</div>
+		<button class="btn btn-primary"><f:translate key="{labels}index.check" /></button>
+	</form>
+</f:section>
+</html>

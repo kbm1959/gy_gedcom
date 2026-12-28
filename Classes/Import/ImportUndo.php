@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Import;
+
+use Doctrine\DBAL\ArrayParameterType;
+use KBM\GyGedcom\Tree\FamilyTree;
+use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use TYPO3\CMS\Backend\Utility\BackendUtility;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Type\Bitmask\Permission;
+
+/**
+ * Deletes the records of an import
+ *
+ * The records are only marked as deleted, like everything that is deleted in the backend. Names, places and sources stay
+ * if other people need them.
+ *
+ * @phpstan-import-type Import from ImportRepository
+ */
+final class ImportUndo
+{
+    private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
+    private const MAX_EXAMPLES = 20;
+
+    /** Tables whose records may also be used by people who were not imported, with the fields that refer to them */
+    private const SHARED_TABLES = [
+        'surnames' => ['person' => ['birth_name'], 'marriage' => ['m_marriage_name', 'f_marriage_name']],
+        'location' => [
+            'person' => ['birth_location', 'baptism_location', 'death_location', 'burial_location', 'city', 'life_location'],
+            'marriage' => ['marriage_location', 'divorce_location'],
+        ],
+        'source' => ['person' => ['birth_source', 'baptism_source', 'death_source', 'burial_source'], 'marriage' => ['marriage_source', 'divorce_source']],
+        'denomination' => ['person' => ['denomination']],
+        'profession' => ['person' => ['profession']],
+    ];
+    private const LINK_TABLES = [
+        'givennames' => 'tx_genealogy_person_givennames_mm',
+        'titles' => 'tx_genealogy_person_titles_mm',
+        'namesuffixes' => 'tx_genealogy_person_namesuffixes_mm',
+    ];
+
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly CacheManager $cacheManager,
+        private readonly ImportRepository $importRepository,
+        private readonly ImportTargets $importTargets
+    ) {
+    }
+
+    /**
+     * @param Import $import
+     */
+    public function isAllowed(array $import, BackendUserAuthentication $user): bool
+    {
+        if ($user->isAdmin()) {
+            return $user->workspace === 0;
+        }
+
+        return $user->workspace === 0
+            && $import['be_user'] === (int)$user->user['uid']
+            && $user->check('tables_modify', self::PREFIX . 'person')
+            && BackendUtility::readPageAccess($import['pid'], $user->getPagePermsClause(Permission::CONTENT_EDIT)) !== false;
+    }
+
+    /**
+     * Finds changes since the import that would get lost or lose their connection.
+     *
+     * @param Import $import
+     * @return array{changed:list<string>, changedCount:int, connectedCount:int} Labels of changed people, their number and
+     *     the number of other people whose parents were imported
+     */
+    public function findChanges(array $import): array
+    {
+        $imported = array_flip($import['records']['person'] ?? []);
+        $changed = [];
+        $connected = 0;
+        $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
+            ->select(['uid', 'label_name', 'tstamp', 'mother', 'father'], self::PREFIX . 'person', ['deleted' => 0]);
+        while ($row = $rows->fetchAssociative()) {
+            if (isset($imported[(int)$row['uid']])) {
+                if ((int)$row['tstamp'] > $import['crdate']) {
+                    $changed[] = (string)$row['label_name'];
+                }
+            } elseif (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])])) {
+                $connected++;
+            }
+        }
+
+        return ['changed' => array_slice($changed, 0, self::MAX_EXAMPLES), 'changedCount' => count($changed), 'connectedCount' => $connected];
+    }
+
+    /**
+     * @param Import $import
+     * @return bool False if the import was already undone
+     */
+    public function undo(array $import, BackendUserAuthentication $user): bool
+    {
+        $connection = $this->connectionPool->getConnectionForTable(ImportRepository::TABLE);
+        $connection->beginTransaction();
+        try {
+            if (!$this->importRepository->markAsUndone($import['uid'], (string)$user->user['username'])) {
+                $connection->rollBack();
+                return false;
+            }
+            $records = $import['records'];
+            $people = array_values($records['person'] ?? []);
+            $this->delete(self::PREFIX . 'person', 'uid', $people);
+            $this->delete(self::PREFIX . 'marriage', 'uid', array_values($records['marriage'] ?? []));
+            $this->delete(self::PREFIX . 'furtherrelation', 'uid', array_values($records['furtherrelation'] ?? []));
+            // Marriages and relations added after the import make no sense without the person.
+            foreach (['marriage' => ['self', 'spouse'], 'furtherrelation' => ['rself', 'relation']] as $table => $fields) {
+                $this->deleteConnected($table, $fields, array_flip($people));
+            }
+            $this->deletePhotos($people);
+
+            $sharedTables = array_intersect_key($records, self::SHARED_TABLES + self::LINK_TABLES);
+            foreach ($sharedTables as $table => $uids) {
+                $this->delete(self::PREFIX . $table, 'uid', array_values(array_diff($uids, $this->findUsed($table))));
+            }
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+            throw $exception;
+        }
+        // Not in the transaction: the database would end it when TYPO3 empties its caches.
+        $this->importTargets->deleteEmpty(array_values($records['pages'] ?? []), $user);
+        $this->cacheManager->flushCachesInGroup('pages');
+
+        return true;
+    }
+
+    /**
+     * @param list<int> $uids
+     */
+    private function delete(string $table, string $field, array $uids): void
+    {
+        foreach (array_chunk($uids, 1000) as $chunk) {
+            $queryBuilder = $this->connectionPool->getQueryBuilderForTable($table);
+            $queryBuilder
+                ->update($table)
+                ->set('deleted', 1)
+                ->set('tstamp', $GLOBALS['EXEC_TIME'])
+                ->where($queryBuilder->expr()->in($field, $queryBuilder->createNamedParameter($chunk, ArrayParameterType::INTEGER)))
+                ->executeStatement();
+        }
+    }
+
+    /**
+     * @param list<string> $fields
+     * @param array<int, int> $people Uids of the people as keys
+     */
+    private function deleteConnected(string $table, array $fields, array $people): void
+    {
+        $uids = [];
+        $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . $table)->select(['uid', ...$fields], self::PREFIX . $table, ['deleted' => 0]);
+        while ($row = $rows->fetchAssociative()) {
+            foreach ($fields as $field) {
+                if (isset($people[FamilyTree::getUid($row[$field])])) {
+                    $uids[] = (int)$row['uid'];
+                }
+            }
+        }
+        $this->delete(self::PREFIX . $table, 'uid', array_values(array_unique($uids)));
+    }
+
+    /**
+     * Removes photos from the deleted people. The files stay in the file list.
+     *
+     * @param list<int> $people
+     */
+    private function deletePhotos(array $people): void
+    {
+        $uids = [];
+        $rows = $this->connectionPool->getConnectionForTable('sys_file_reference')
+            ->select(['uid', 'uid_foreign'], 'sys_file_reference', ['tablenames' => self::PREFIX . 'person', 'deleted' => 0]);
+        $people = array_flip($people);
+        while ($row = $rows->fetchAssociative()) {
+            if (isset($people[(int)$row['uid_foreign']])) {
+                $uids[] = (int)$row['uid'];
+            }
+        }
+        $this->delete('sys_file_reference', 'uid', $uids);
+    }
+
+    /**
+     * Returns the records of a table that are still used by people or marriages in any folder.
+     *
+     * @return list<int>
+     */
+    private function findUsed(string $table): array
+    {
+        $used = [];
+        if (isset(self::LINK_TABLES[$table])) {
+            $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'person');
+            $queryBuilder->getRestrictions()->removeAll();
+
+            return array_map(intval(...), $queryBuilder
+                ->selectLiteral('DISTINCT link.uid_foreign')
+                ->from(self::LINK_TABLES[$table], 'link')
+                ->join('link', self::PREFIX . 'person', 'person', 'person.uid = link.uid_local AND person.deleted = 0')
+                ->executeQuery()
+                ->fetchFirstColumn());
+        }
+        foreach (self::SHARED_TABLES[$table] as $userTable => $fields) {
+            $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . $userTable)->select($fields, self::PREFIX . $userTable, ['deleted' => 0]);
+            while ($row = $rows->fetchNumeric()) {
+                foreach ($row as $value) {
+                    foreach (FamilyTree::getUids($value) as $uid) {
+                        $used[$uid] = true;
+                    }
+                }
+            }
+        }
+
+        return array_keys($used);
+    }
+}

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Tree;
+
+/**
+ * All data of a family tree as database rows with their uid as key
+ *
+ * @phpstan-type Row array<string, mixed>
+ */
+final class FamilyTree
+{
+    /**
+     * @param array<int, Row> $people
+     * @param array<int, Row> $marriages
+     * @param array<int, Row> $relations Further relations, for example foster parents
+     * @param array<int, Row> $locations With the names of the country and the region as "country_name" and "region_name"
+     * @param array<int, Row> $sources
+     * @param array<string, array<int, string>> $names Names, titles and other short texts by table and uid
+     * @param array<string, array<int, list<int>>> $links Uids of these records by field and person
+     * @param int $hiddenPeople Number of people who are hidden and therefore missing
+     */
+    public function __construct(
+        public readonly array $people,
+        public readonly array $marriages = [],
+        public readonly array $relations = [],
+        public readonly array $locations = [],
+        public readonly array $sources = [],
+        public readonly array $names = [],
+        public readonly array $links = [],
+        public readonly int $hiddenPeople = 0
+    ) {
+    }
+
+    /**
+     * Reads the uids of a field with references. Older records contain the table name before the uid.
+     *
+     * @return list<int>
+     */
+    public static function getUids(mixed $value): array
+    {
+        preg_match_all('/(\d+)(?=,|$)/', str_replace(' ', '', (string)$value), $matches);
+
+        return array_values(array_filter(array_map(intval(...), $matches[1])));
+    }
+
+    public static function getUid(mixed $value): int
+    {
+        return self::getUids($value)[0] ?? 0;
+    }
+
+    public function getName(string $table, mixed $value): string
+    {
+        return trim($this->names[$table][self::getUid($value)] ?? '');
+    }
+
+    /**
+     * Returns the texts of a field that is stored in a separate table, for example the given names.
+     */
+    public function getLinkedNames(string $field, string $table, int $personUid, string $separator = ' '): string
+    {
+        return trim(implode($separator, array_map(
+            fn (int $uid): string => $this->names[$table][$uid] ?? '',
+            $this->links[$field][$personUid] ?? []
+        )));
+    }
+}

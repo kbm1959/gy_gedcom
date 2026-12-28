@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<xliff version="1.0">
+	<file source-language="en" datatype="plaintext" original="messages" date="2026-12-27T12:00:00Z" product-name="gy_gedcom">
+		<header/>
+		<body>
+			<trans-unit id="title" resname="title">
+				<source>GEDCOM</source>
+			</trans-unit>
+			<trans-unit id="index.file" resname="index.file">
+				<source>GEDCOM file</source>
+			</trans-unit>
+			<trans-unit id="index.hint" resname="index.hint">
+				<source>Versions 5.5, 5.5.1 and 5.5.5, at most %s MB</source>
+			</trans-unit>
+			<trans-unit id="index.check" resname="index.check">
+				<source>Check file</source>
+			</trans-unit>
+			<trans-unit id="error.noFile" resname="error.noFile">
+				<source>Please select a file.</source>
+			</trans-unit>
+			<trans-unit id="error.size" resname="error.size">
+				<source>The file is too large. At most %s MB are possible.</source>
+			</trans-unit>
+			<trans-unit id="error.upload" resname="error.upload">
+				<source>The file could not be uploaded. Please try again.</source>
+			</trans-unit>
+			<trans-unit id="error.zip" resname="error.zip">
+				<source>This is a ZIP file. Please unpack it and select the GEDCOM file inside.</source>
+			</trans-unit>
+			<trans-unit id="error.noGedcom" resname="error.noGedcom">
+				<source>This is not a GEDCOM file. It has to start with the line "0 HEAD".</source>
+			</trans-unit>
+			<trans-unit id="error.version" resname="error.version">
+				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported.</source>
+			</trans-unit>
+			<trans-unit id="check.title" resname="check.title">
+				<source>Result for %s</source>
+			</trans-unit>
+			<trans-unit id="check.file" resname="check.file">
+				<source>GEDCOM version %s, character set %s, written by %s, %s lines</source>
+			</trans-unit>
+			<trans-unit id="check.other" resname="check.other">
+				<source>Check another file</source>
+			</trans-unit>
+			<trans-unit id="check.messages" resname="check.messages">
+				<source>Messages</source>
+			</trans-unit>
+			<trans-unit id="check.noMessages" resname="check.noMessages">
+				<source>No problems were found.</source>
+			</trans-unit>
+			<trans-unit id="check.line" resname="check.line">
+				<source>Line %s</source>
+			</trans-unit>
+			<trans-unit id="check.withoutField" resname="check.withoutField">
+				<source>Data without a field</source>
+			</trans-unit>
+			<trans-unit id="check.repeated" resname="check.repeated">
+				<source>(second and further entries)</source>
+			</trans-unit>
+			<trans-unit id="check.firstPeople" resname="check.firstPeople">
+				<source>The first %s of %s people</source>
+			</trans-unit>
+			<trans-unit id="count.people" resname="count.people">
+				<source>People</source>
+			</trans-unit>
+			<trans-unit id="count.families" resname="count.families">
+				<source>Families</source>
+			</trans-unit>
+			<trans-unit id="count.places" resname="count.places">
+				<source>Places</source>
+			</trans-unit>
+			<trans-unit id="count.sources" resname="count.sources">
+				<source>Sources</source>
+			</trans-unit>
+			<trans-unit id="count.notes" resname="count.notes">
+				<source>Notes</source>
+			</trans-unit>
+			<trans-unit id="count.media" resname="count.media">
+				<source>Photos and files</source>
+			</trans-unit>
+			<trans-unit id="column.tag" resname="column.tag">
+				<source>GEDCOM field</source>
+			</trans-unit>
+			<trans-unit id="column.meaning" resname="column.meaning">
+				<source>Meaning</source>
+			</trans-unit>
+			<trans-unit id="column.count" resname="column.count">
+				<source>Number</source>
+			</trans-unit>
+			<trans-unit id="column.example" resname="column.example">
+				<source>First entry</source>
+			</trans-unit>
+			<trans-unit id="column.id" resname="column.id">
+				<source>ID</source>
+			</trans-unit>
+			<trans-unit id="column.name" resname="column.name">
+				<source>Name</source>
+			</trans-unit>
+			<trans-unit id="column.sex" resname="column.sex">
+				<source>Sex</source>
+			</trans-unit>
+			<trans-unit id="column.birth" resname="column.birth">
+				<source>Birth</source>
+			</trans-unit>
+			<trans-unit id="column.death" resname="column.death">
+				<source>Death</source>
+			</trans-unit>
+			<trans-unit id="column.parents" resname="column.parents">
+				<source>Parents</source>
+			</trans-unit>
+			<trans-unit id="column.partners" resname="column.partners">
+				<source>Partners</source>
+			</trans-unit>
+			<trans-unit id="message.wrongEncoding" resname="message.wrongEncoding">
+				<source>The character set named in the file does not match its content. Please check special characters in the names below.</source>
+			</trans-unit>
+			<trans-unit id="message.damagedCharacters" resname="message.damagedCharacters">
+				<source>Some characters are damaged and can not be read.</source>
+			</trans-unit>
+			<trans-unit id="message.invalidLine" resname="message.invalidLine">
+				<source>Lines without a valid level and tag. They were added to the text of the line before.</source>
+			</trans-unit>
+			<trans-unit id="message.levelSkipped" resname="message.levelSkipped">
+				<source>A level is missing. The line was assigned to the next higher level.</source>
+			</trans-unit>
+			<trans-unit id="message.duplicateId" resname="message.duplicateId">
+				<source>An identifier is used by more than one record. References lead to the first one.</source>
+			</trans-unit>
+			<trans-unit id="message.afterTrailer" resname="message.afterTrailer">
+				<source>There is data after the end of the file (TRLR). It was not read.</source>
+			</trans-unit>
+			<trans-unit id="message.noTrailer" resname="message.noTrailer">
+				<source>The last line (TRLR) is missing. The file may be incomplete.</source>
+			</trans-unit>
+			<trans-unit id="message.unknownVersion" resname="message.unknownVersion">
+				<source>The GEDCOM version is missing or unknown. The file was read like version 5.5.1.</source>
+			</trans-unit>
+			<trans-unit id="message.missingRecord" resname="message.missingRecord">
+				<source>References to records that are not in the file.</source>
+			</trans-unit>
+			<trans-unit id="message.ancestorLoop" resname="message.ancestorLoop">
+				<source>People who are their own ancestor. This has to be corrected before the import.</source>
+			</trans-unit>
+			<trans-unit id="message.unknownDate" resname="message.unknownDate">
+				<source>Dates that can not be stored as day, month and year. They will be added to the comment.</source>
+			</trans-unit>
+			<trans-unit id="message.oneSidedLink" resname="message.oneSidedLink">
+				<source>Family links that exist only on one side, either at the person or at the family.</source>
+			</trans-unit>
+			<trans-unit id="message.sameSexParents" resname="message.sameSexParents">
+				<source>Children of same-sex couples. Genealogy has one field for the mother and one for the father, so the two parents are assigned to these fields.</source>
+			</trans-unit>
+			<trans-unit id="message.adoptedOrFoster" resname="message.adoptedOrFoster">
+				<source>Adopted and foster children. Their adoptive or foster parents become further relations.</source>
+			</trans-unit>
+			<trans-unit id="message.severalParents" resname="message.severalParents">
+				<source>People with more than one pair of birth parents. The first one is used.</source>
+			</trans-unit>
+			<trans-unit id="tab.export" resname="tab.export">
+				<source>Export</source>
+			</trans-unit>
+			<trans-unit id="export.title" resname="export.title">
+				<source>Export the family tree "%s"</source>
+			</trans-unit>
+			<trans-unit id="export.select" resname="export.select">
+				<source>Select a family tree</source>
+			</trans-unit>
+			<trans-unit id="export.select.description" resname="export.select.description">
+				<source>Select the folder of a family tree in the page tree or here:</source>
+			</trans-unit>
+			<trans-unit id="export.noTree" resname="export.noTree">
+				<source>There is no family tree you may read.</source>
+			</trans-unit>
+			<trans-unit id="export.version" resname="export.version">
+				<source>GEDCOM version</source>
+			</trans-unit>
+			<trans-unit id="export.version.5.5.1" resname="export.version.5.5.1">
+				<source>5.5.1 (readable for most programs)</source>
+			</trans-unit>
+			<trans-unit id="export.version.5.5.5" resname="export.version.5.5.5">
+				<source>5.5.5</source>
+			</trans-unit>
+			<trans-unit id="export.livingPeople" resname="export.livingPeople">
+				<source>Living people</source>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.names" resname="export.livingPeople.names">
+				<source>Only name, sex and family links</source>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.complete" resname="export.livingPeople.complete">
+				<source>Complete</source>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.none" resname="export.livingPeople.none">
+				<source>Leave out</source>
+			</trans-unit>
+			<trans-unit id="export.livingAge" resname="export.livingAge">
+				<source>Maximum age in years</source>
+			</trans-unit>
+			<trans-unit id="export.livingAge.description" resname="export.livingAge.description">
+				<source>People count as living if there is no sign of their death and they may have been born less than this number of years ago.</source>
+			</trans-unit>
+			<trans-unit id="export.withContacts" resname="export.withContacts">
+				<source>With phone numbers, email addresses and addresses of living people</source>
+			</trans-unit>
+			<trans-unit id="export.submitter" resname="export.submitter">
+				<source>Author of the file</source>
+			</trans-unit>
+			<trans-unit id="export.submitter.description" resname="export.submitter.description">
+				<source>This name is written into the file.</source>
+			</trans-unit>
+			<trans-unit id="export.update" resname="export.update">
+				<source>Update preview</source>
+			</trans-unit>
+			<trans-unit id="export.download" resname="export.download">
+				<source>Download file</source>
+			</trans-unit>
+			<trans-unit id="export.preview" resname="export.preview">
+				<source>Content of the file</source>
+			</trans-unit>
+			<trans-unit id="export.size" resname="export.size">
+				<source>File size: %s</source>
+			</trans-unit>
+			<trans-unit id="export.remarks" resname="export.remarks">
+				<source>Please note</source>
+			</trans-unit>
+			<trans-unit id="export.comments" resname="export.comments">
+				<source>Comments are exported as they are. Comments of deceased people may also mention living people.</source>
+			</trans-unit>
+			<trans-unit id="remark.living.names" resname="remark.living.names">
+				<source>Living people: only their name, sex and family links are in the file.</source>
+			</trans-unit>
+			<trans-unit id="remark.living.complete" resname="remark.living.complete">
+				<source>Living people: all their data is in the file. Please pass it on only with their consent.</source>
+			</trans-unit>
+			<trans-unit id="remark.living.none" resname="remark.living.none">
+				<source>Living people were left out.</source>
+			</trans-unit>
+			<trans-unit id="remark.unknownAge" resname="remark.unknownAge">
+				<source>People without any date, also not at their relatives. To be on the safe side, they count as living.</source>
+			</trans-unit>
+			<trans-unit id="remark.contacts" resname="remark.contacts">
+				<source>Addresses, phone numbers and email addresses were left out.</source>
+			</trans-unit>
+			<trans-unit id="remark.files" resname="remark.files">
+				<source>Photos and media files are not exported yet.</source>
+			</trans-unit>
+			<trans-unit id="remark.between" resname="remark.between">
+				<source>Dates with the precision "between", but without a second date. They are exported as "about".</source>
+			</trans-unit>
+			<trans-unit id="remark.diverse" resname="remark.diverse">
+				<source>The sex "divers" does not exist in version 5.5.1. It is exported as unknown.</source>
+			</trans-unit>
+			<trans-unit id="remark.hidden" resname="remark.hidden">
+				<source>Hidden people are not exported.</source>
+			</trans-unit>
+			<trans-unit id="remark.missingParent" resname="remark.missingParent">
+				<source>The mother or the father is hidden or not in this family tree. The link is not exported.</source>
+			</trans-unit>
+			<trans-unit id="tab.import" resname="tab.import">
+				<source>Import</source>
+			</trans-unit>
+			<trans-unit id="tab.history" resname="tab.history">
+				<source>History of imports</source>
+			</trans-unit>
+			<trans-unit id="index.title" resname="index.title">
+				<source>Import a GEDCOM file</source>
+			</trans-unit>
+			<trans-unit id="index.description" resname="index.description">
+				<source>The file is checked first. You see its content before anything is saved in the family tree.</source>
+			</trans-unit>
+			<trans-unit id="check.nothingSaved" resname="check.nothingSaved">
+				<source>Nothing was saved yet.</source>
+			</trans-unit>
+			<trans-unit id="check.withoutField.description" resname="check.withoutField.description">
+				<source>The extension genealogy has no field for this data. It is added to the comment, together with the GEDCOM field it comes from.</source>
+			</trans-unit>
+			<trans-unit id="check.media" resname="check.media">
+				<source>Photos and other files are only counted. They are not imported yet.</source>
+			</trans-unit>
+			<trans-unit id="import.title" resname="import.title">
+				<source>Import</source>
+			</trans-unit>
+			<trans-unit id="import.folder" resname="import.folder">
+				<source>Destination</source>
+			</trans-unit>
+			<trans-unit id="import.folder.description" resname="import.folder.description">
+				<source>Only folders without people are offered.</source>
+			</trans-unit>
+			<trans-unit id="import.newTree" resname="import.newTree">
+				<source>New family tree</source>
+			</trans-unit>
+			<trans-unit id="import.newTitle" resname="import.newTitle">
+				<source>Title of the new family tree</source>
+			</trans-unit>
+			<trans-unit id="import.newTitle.description" resname="import.newTitle.description">
+				<source>The import creates a folder with this title and the folder "Data" for places, sources and other records.</source>
+			</trans-unit>
+			<trans-unit id="import.start" resname="import.start">
+				<source>Import %s people</source>
+			</trans-unit>
+			<trans-unit id="import.done" resname="import.done">
+				<source>The file was imported.</source>
+			</trans-unit>
+			<trans-unit id="import.noTarget" resname="import.noTarget">
+				<source>There is no empty folder where you may import people. Please ask an administrator to create one.</source>
+			</trans-unit>
+			<trans-unit id="import.notImportable" resname="import.notImportable">
+				<source>This file can not be imported, because it contains no people or people who are their own ancestor.</source>
+			</trans-unit>
+			<trans-unit id="error.expired" resname="error.expired">
+				<source>The file is no longer available. Please select it again.</source>
+			</trans-unit>
+			<trans-unit id="error.target" resname="error.target">
+				<source>People can only be imported into a folder without people for which you have the necessary rights. A new family tree needs a title.</source>
+			</trans-unit>
+			<trans-unit id="error.notImportable" resname="error.notImportable">
+				<source>This file can not be imported, because it contains no people or people who are their own ancestor.</source>
+			</trans-unit>
+			<trans-unit id="error.permissions" resname="error.permissions">
+				<source>Nothing was imported. You are not allowed to edit these tables or fields: %s</source>
+			</trans-unit>
+			<trans-unit id="error.import" resname="error.import">
+				<source>The import failed and nothing was saved. Message: %s</source>
+			</trans-unit>
+			<trans-unit id="error.access" resname="error.access">
+				<source>This import does not exist or you have no access to it.</source>
+			</trans-unit>
+			<trans-unit id="error.confirm" resname="error.confirm">
+				<source>Please confirm that the import should be undone.</source>
+			</trans-unit>
+			<trans-unit id="error.undo" resname="error.undo">
+				<source>The import could not be undone. Nothing was changed.</source>
+			</trans-unit>
+			<trans-unit id="error.undone" resname="error.undone">
+				<source>This import was already undone.</source>
+			</trans-unit>
+			<trans-unit id="history.title" resname="history.title">
+				<source>History of imports</source>
+			</trans-unit>
+			<trans-unit id="history.date" resname="history.date">
+				<source>Date</source>
+			</trans-unit>
+			<trans-unit id="history.user" resname="history.user">
+				<source>User</source>
+			</trans-unit>
+			<trans-unit id="history.file" resname="history.file">
+				<source>File</source>
+			</trans-unit>
+			<trans-unit id="history.tree" resname="history.tree">
+				<source>Family tree</source>
+			</trans-unit>
+			<trans-unit id="history.people" resname="history.people">
+				<source>People</source>
+			</trans-unit>
+			<trans-unit id="history.state" resname="history.state">
+				<source>State</source>
+			</trans-unit>
+			<trans-unit id="history.imported" resname="history.imported">
+				<source>imported</source>
+			</trans-unit>
+			<trans-unit id="history.undone" resname="history.undone">
+				<source>undone</source>
+			</trans-unit>
+			<trans-unit id="history.details" resname="history.details">
+				<source>Details</source>
+			</trans-unit>
+			<trans-unit id="history.empty" resname="history.empty">
+				<source>Nothing was imported yet.</source>
+			</trans-unit>
+			<trans-unit id="show.title" resname="show.title">
+				<source>Import of %s</source>
+			</trans-unit>
+			<trans-unit id="show.program" resname="show.program">
+				<source>Written by %s</source>
+			</trans-unit>
+			<trans-unit id="show.tree" resname="show.tree">
+				<source>Family tree: %s</source>
+			</trans-unit>
+			<trans-unit id="show.undone" resname="show.undone">
+				<source>This import was undone</source>
+			</trans-unit>
+			<trans-unit id="show.records" resname="show.records">
+				<source>New records</source>
+			</trans-unit>
+			<trans-unit id="table.person" resname="table.person">
+				<source>People</source>
+			</trans-unit>
+			<trans-unit id="table.marriage" resname="table.marriage">
+				<source>Marriages and partners</source>
+			</trans-unit>
+			<trans-unit id="table.furtherrelation" resname="table.furtherrelation">
+				<source>Further relations</source>
+			</trans-unit>
+			<trans-unit id="table.location" resname="table.location">
+				<source>Places</source>
+			</trans-unit>
+			<trans-unit id="table.source" resname="table.source">
+				<source>Sources</source>
+			</trans-unit>
+			<trans-unit id="table.surnames" resname="table.surnames">
+				<source>Surnames</source>
+			</trans-unit>
+			<trans-unit id="table.givennames" resname="table.givennames">
+				<source>Given names</source>
+			</trans-unit>
+			<trans-unit id="table.titles" resname="table.titles">
+				<source>Titles</source>
+			</trans-unit>
+			<trans-unit id="table.namesuffixes" resname="table.namesuffixes">
+				<source>Name additions</source>
+			</trans-unit>
+			<trans-unit id="table.denomination" resname="table.denomination">
+				<source>Denominations</source>
+			</trans-unit>
+			<trans-unit id="table.profession" resname="table.profession">
+				<source>Professions</source>
+			</trans-unit>
+			<trans-unit id="undo.title" resname="undo.title">
+				<source>Undo this import</source>
+			</trans-unit>
+			<trans-unit id="undo.description" resname="undo.description">
+				<source>All records of this import are deleted. Names, places and sources used by other people stay.</source>
+			</trans-unit>
+			<trans-unit id="undo.changed" resname="undo.changed">
+				<source>These people were changed after the import. The changes and photos added to them get lost.</source>
+			</trans-unit>
+			<trans-unit id="undo.connected" resname="undo.connected">
+				<source>People who were not imported have parents from this import. They stay, but lose their parents.</source>
+			</trans-unit>
+			<trans-unit id="undo.confirm" resname="undo.confirm">
+				<source>Delete the %s imported people and their data</source>
+			</trans-unit>
+			<trans-unit id="undo.start" resname="undo.start">
+				<source>Undo import</source>
+			</trans-unit>
+			<trans-unit id="undo.done" resname="undo.done">
+				<source>The import was undone.</source>
+			</trans-unit>
+			<trans-unit id="message.unknownRecord" resname="message.unknownRecord">
+				<source>Records of an unknown kind. They are not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.julianDate" resname="message.julianDate">
+				<source>Dates in the Julian calendar. They are kept as written and not converted. The original date is also added to the comment.</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>
