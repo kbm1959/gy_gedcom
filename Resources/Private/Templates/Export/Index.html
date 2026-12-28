@@ -40,6 +40,13 @@
 			<input class="form-check-input" type="checkbox" id="gy-contacts" name="withContacts" value="1"{f:if(condition: options.withContacts, then: ' checked')}>
 			<label class="form-check-label" for="gy-contacts"><f:translate key="{labels}export.withContacts" /></label>
 		</div>
+		<div class="form-group">
+			<div class="form-check">
+				<input class="form-check-input" type="checkbox" id="gy-photos" name="withPhotos" value="1"{f:if(condition: options.withPhotos, then: ' checked')} aria-describedby="gy-photos-hint">
+				<label class="form-check-label" for="gy-photos"><f:translate key="{labels}export.withPhotos" /></label>
+			</div>
+			<div class="form-text" id="gy-photos-hint"><f:translate key="{labels}export.withPhotos.description" /></div>
+		</div>
 		<button class="btn btn-default"><f:translate key="{labels}export.update" /></button>
 		<button class="btn btn-primary" formaction="{f:be.uri(route: 'gy_gedcom.download')}"><f:translate key="{labels}export.download" /></button>
 	</form>

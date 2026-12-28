@@ -7,10 +7,10 @@
 				<source>GEDCOM</source>
 			</trans-unit>
 			<trans-unit id="index.file" resname="index.file">
-				<source>GEDCOM file</source>
+				<source>GEDCOM file or ZIP file</source>
 			</trans-unit>
 			<trans-unit id="index.hint" resname="index.hint">
-				<source>Versions 5.5, 5.5.1 and 5.5.5, at most %s MB</source>
+				<source>GEDCOM versions 5.5, 5.5.1 and 5.5.5, at most %1$s MB. A ZIP file contains one GEDCOM file and the photos, at most %2$s MB.</source>
 			</trans-unit>
 			<trans-unit id="index.check" resname="index.check">
 				<source>Check file</source>
@@ -196,7 +196,7 @@
 				<source>Maximum age in years</source>
 			</trans-unit>
 			<trans-unit id="export.livingAge.description" resname="export.livingAge.description">
-				<source>People count as living if there is no sign of their death and they may have been born less than this number of years ago.</source>
+				<source>People count as living if there is no sign of their death and they may have been born at most this number of years ago, or if their address is in use. The default is the setting "aliveMaxAge" of this family tree in genealogy.</source>
 			</trans-unit>
 			<trans-unit id="export.withContacts" resname="export.withContacts">
 				<source>With phone numbers, email addresses and addresses of living people</source>
@@ -223,7 +223,7 @@
 				<source>Please note</source>
 			</trans-unit>
 			<trans-unit id="export.comments" resname="export.comments">
-				<source>Comments are exported as they are. Comments of deceased people may also mention living people.</source>
+				<source>Comments and photos are exported as they are. Those of deceased people may also mention or show living people.</source>
 			</trans-unit>
 			<trans-unit id="remark.living.names" resname="remark.living.names">
 				<source>Living people: only their name, sex and family links are in the file.</source>
@@ -241,7 +241,7 @@
 				<source>Addresses, phone numbers and email addresses were left out.</source>
 			</trans-unit>
 			<trans-unit id="remark.files" resname="remark.files">
-				<source>Photos and media files are not exported yet.</source>
+				<source>Photos and other files are not in the file. To take them along, select "With photos and other files".</source>
 			</trans-unit>
 			<trans-unit id="remark.between" resname="remark.between">
 				<source>Dates with the precision "between", but without a second date. They are exported as "about".</source>
@@ -272,9 +272,6 @@
 			</trans-unit>
 			<trans-unit id="check.withoutField.description" resname="check.withoutField.description">
 				<source>The extension genealogy has no field for this data. It is added to the comment, together with the GEDCOM field it comes from.</source>
-			</trans-unit>
-			<trans-unit id="check.media" resname="check.media">
-				<source>Photos and other files are only counted. They are not imported yet.</source>
 			</trans-unit>
 			<trans-unit id="import.title" resname="import.title">
 				<source>Import</source>
@@ -418,7 +415,7 @@
 				<source>Undo this import</source>
 			</trans-unit>
 			<trans-unit id="undo.description" resname="undo.description">
-				<source>All records of this import are deleted. Names, places and sources used by other people stay.</source>
+				<source>All records and photos of this import are deleted. Names, places, sources and photos used by other people stay.</source>
 			</trans-unit>
 			<trans-unit id="undo.changed" resname="undo.changed">
 				<source>These people were changed after the import. The changes and photos added to them get lost.</source>
@@ -440,6 +437,69 @@
 			</trans-unit>
 			<trans-unit id="message.julianDate" resname="message.julianDate">
 				<source>Dates in the Julian calendar. They are kept as written and not converted. The original date is also added to the comment.</source>
+			</trans-unit>
+			<trans-unit id="export.withPhotos" resname="export.withPhotos">
+				<source>With photos and other files (ZIP file)</source>
+			</trans-unit>
+			<trans-unit id="export.withPhotos.description" resname="export.withPhotos.description">
+				<source>The ZIP file contains the GEDCOM file and the folder "media". The photos are not changed, so they may contain hidden data like the place where they were taken.</source>
+			</trans-unit>
+			<trans-unit id="remark.protectedFiles" resname="remark.protectedFiles">
+				<source>These photos and files also belong to people whose data is not completely in the file, for example living people. They were left out.</source>
+			</trans-unit>
+			<trans-unit id="remark.missingFiles" resname="remark.missingFiles">
+				<source>These photos and files do not exist any more, or you have no access to them in the file list.</source>
+			</trans-unit>
+			<trans-unit id="import.withPhotos" resname="import.withPhotos">
+				<source>Import photos and other files</source>
+			</trans-unit>
+			<trans-unit id="import.photoFolder" resname="import.photoFolder">
+				<source>Folder for the photos</source>
+			</trans-unit>
+			<trans-unit id="import.photoFolder.description" resname="import.photoFolder.description">
+				<source>Number of the file storage and path, for example 1:/genealogy/images/. The folder is created if it does not exist. Existing files are not replaced. The default is the setting "photoFolder" of genealogy.</source>
+			</trans-unit>
+			<trans-unit id="show.photoFolder" resname="show.photoFolder">
+				<source>Folder of the photos: %s</source>
+			</trans-unit>
+			<trans-unit id="table.sys_file" resname="table.sys_file">
+				<source>Photos and files</source>
+			</trans-unit>
+			<trans-unit id="error.zip" resname="error.zip">
+				<source>The ZIP file is damaged or can not be read.</source>
+			</trans-unit>
+			<trans-unit id="error.zipContent" resname="error.zipContent">
+				<source>The ZIP file must contain exactly one GEDCOM file (.ged). Found: %s</source>
+			</trans-unit>
+			<trans-unit id="error.noZip" resname="error.noZip">
+				<source>This server can not read ZIP files, because the PHP extension "zip" is missing.</source>
+			</trans-unit>
+			<trans-unit id="error.photoFolder" resname="error.photoFolder">
+				<source>Nothing was imported. The folder "%s" for the photos is not valid, or you may not save files there.</source>
+			</trans-unit>
+			<trans-unit id="message.mediaNotInFile" resname="message.mediaNotInFile">
+				<source>Photos and other files. They are not part of a GEDCOM file. To import them, select a ZIP file with the GEDCOM file and the photos.</source>
+			</trans-unit>
+			<trans-unit id="message.missingFile" resname="message.missingFile">
+				<source>Photos or other files that are not in the ZIP file.</source>
+			</trans-unit>
+			<trans-unit id="message.fileType" resname="message.fileType">
+				<source>Files of a kind that genealogy can not show. They are not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.unusedFile" resname="message.unusedFile">
+				<source>Files in the ZIP file that belong to nobody. They are not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.tooManyFiles" resname="message.tooManyFiles">
+				<source>Too many files at one person. Genealogy allows 25 photos and one other file.</source>
+			</trans-unit>
+			<trans-unit id="message.damagedFile" resname="message.damagedFile">
+				<source>Photos or files that are damaged or whose content does not match their name. They were not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.mediaOfSource" resname="message.mediaOfSource">
+				<source>Photos of sources. Genealogy has no field for them, so they are not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.mediaWithoutFile" resname="message.mediaWithoutFile">
+				<source>Photos without a file name. They are not imported.</source>
 			</trans-unit>
 		</body>
 	</file>

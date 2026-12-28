@@ -8,6 +8,7 @@ use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Imaging\ImageManipulation\CropVariantCollection;
 
 /**
  * Saves the records of an import plan
@@ -84,7 +85,14 @@ final class ImportWriter
             $fields[$table] = array_fill_keys(self::NAME_COLUMNS[$table], true);
         }
 
-        $missing = [];
+        foreach ($plan->photos as $photos) {
+            $fields['person'] += array_fill_keys(array_column($photos, 'field'), true);
+        }
+
+        $missing = $plan->photos === [] ? [] : array_values(array_filter(
+            ['sys_file_reference', 'sys_file_metadata'],
+            static fn (string $table): bool => !$user->check('tables_modify', $table)
+        ));
         foreach ($fields as $table => $fieldsOfTable) {
             $table = self::PREFIX . $table;
             if (!$user->check('tables_modify', $table)) {
@@ -103,10 +111,11 @@ final class ImportWriter
 
     /**
      * @param string $unknown Text for unknown parts of the label of a person
+     * @param array<string, int> $files Uids of the saved photos by key of the plan
      * @return array<string, array<int|string, int>> Uids of the new records by table and key. People have their
      *     identifier in the file as key.
      */
-    public function write(ImportPlan $plan, int $folder, int $dataFolder, string $unknown): array
+    public function write(ImportPlan $plan, int $folder, int $dataFolder, string $unknown, array $files = []): array
     {
         $this->connection = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person');
         $this->now = $GLOBALS['EXEC_TIME'];
@@ -117,7 +126,7 @@ final class ImportWriter
         }
         $this->writePlaces($plan->places, $dataFolder);
         $this->writeSources($plan->sources, $dataFolder);
-        $this->writePeople($plan, $folder, $unknown);
+        $this->writePeople($plan, $folder, $unknown, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', 'sorting_self', 'sorting_spouse');
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', 'sorting_rself', 'sorting_relation');
 
@@ -173,9 +182,19 @@ final class ImportWriter
         }
     }
 
-    private function writePeople(ImportPlan $plan, int $folder, string $unknown): void
+    /**
+     * @param array<string, int> $files
+     */
+    private function writePeople(ImportPlan $plan, int $folder, string $unknown, array $files): void
     {
         $numbers = [];
+        $photos = array_filter(array_map(
+            static fn (array $photos): array => array_values(array_filter($photos, static fn (array $photo): bool => isset($files[$photo['media']]))),
+            $plan->photos
+        ));
+        foreach ($photos as $id => $photosOfPerson) {
+            $numbers[$id] = array_count_values(array_column($photosOfPerson, 'field'));
+        }
         foreach (['partners' => [$plan->marriages, 'self'], 'relation' => [$plan->relations, 'rself']] as $field => [$drafts, $self]) {
             foreach ($drafts as $draft) {
                 $numbers[$draft->getKey($self)][$field] = ($numbers[$draft->getKey($self)][$field] ?? 0) + 1;
@@ -191,6 +210,7 @@ final class ImportWriter
             }
             $row['label_name'] = $this->buildLabel($person, $unknown);
             $uid = $this->uids['person'][$id] = $this->create('person', $folder, (string)$id, [...$row, ...$numbers[$id] ?? []]);
+            $this->writePhotos($uid, $folder, $photos[$id] ?? [], $files);
 
             foreach (self::LINK_TABLES as $field => $table) {
                 foreach ($this->resolve($person, $field) as $index => $foreignUid) {
@@ -202,6 +222,49 @@ final class ImportWriter
             foreach (array_chunk($rows, 500) as $chunk) {
                 $this->connection->bulkInsert($table, $chunk, ['uid_local', 'uid_foreign', 'sorting']);
             }
+        }
+    }
+
+    /**
+     * @param list<array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string}> $photos
+     * @param array<string, int> $files
+     */
+    private function writePhotos(int $person, int $folder, array $photos, array $files): void
+    {
+        $sorting = [];
+        foreach ($photos as $photo) {
+            $this->connection->insert('sys_file_reference', [
+                'pid' => $folder,
+                'crdate' => $this->now,
+                'tstamp' => $this->now,
+                'uid_local' => $files[$photo['media']],
+                'uid_foreign' => $person,
+                'tablenames' => self::PREFIX . 'person',
+                'fieldname' => $photo['field'],
+                'sorting_foreign' => $sorting[$photo['field']] = ($sorting[$photo['field']] ?? 0) + 1,
+                'title' => $photo['title'],
+                'description' => $photo['description'],
+                'alternative' => $photo['alternative'],
+                'crop' => $this->cleanCrop($photo['crop']),
+                'link' => '',
+            ]);
+        }
+    }
+
+    /**
+     * Returns null if the text does not describe a part of a photo.
+     */
+    private function cleanCrop(string $crop): ?string
+    {
+        if ($crop === '') {
+            return null;
+        }
+        try {
+            $variants = CropVariantCollection::create($crop);
+
+            return $variants->asArray() === [] ? null : (string)$variants;
+        } catch (\Throwable) {
+            return null;
         }
     }
 

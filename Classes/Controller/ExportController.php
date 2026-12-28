@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Controller;
 
-use KBM\Genealogy\Service\TreeSettingsService;
 use KBM\GyGedcom\Export\ExportOptions;
 use KBM\GyGedcom\Export\ExportResult;
 use KBM\GyGedcom\Export\GedcomExporter;
+use KBM\GyGedcom\Export\LivingAgeSetting;
+use KBM\GyGedcom\Export\ZipWriter;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use KBM\GyGedcom\Tree\FamilyTreeLoader;
 use Psr\Http\Message\ResponseInterface;
@@ -16,6 +17,7 @@ use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Http\Response;
+use TYPO3\CMS\Core\Http\SelfEmittableLazyOpenStream;
 use TYPO3\CMS\Core\Http\StreamFactory;
 
 /**
@@ -25,14 +27,17 @@ use TYPO3\CMS\Core\Http\StreamFactory;
 final class ExportController
 {
     private const LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:';
+    /** Many photos need more time than PHP usually has for a page */
+    private const MAX_SECONDS = 900;
 
     public function __construct(
         private readonly ModuleTemplateFactory $moduleTemplateFactory,
         private readonly StreamFactory $streamFactory,
-        private readonly TreeSettingsService $treeSettingsService,
+        private readonly LivingAgeSetting $livingAgeSetting,
         private readonly FamilyTreeFinder $familyTreeFinder,
         private readonly FamilyTreeLoader $familyTreeLoader,
-        private readonly GedcomExporter $gedcomExporter
+        private readonly GedcomExporter $gedcomExporter,
+        private readonly ZipWriter $zipWriter
     ) {
     }
 
@@ -54,7 +59,7 @@ final class ExportController
         }
 
         $options = $request->getMethod() === 'POST'
-            ? ExportOptions::fromForm((array)$request->getParsedBody())
+            ? ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]))
             : $this->getDefaultOptions($tree['folders'][0]);
         $result = $this->export($tree, $options);
 
@@ -64,7 +69,7 @@ final class ExportController
                 'tree' => $tree['title'],
                 'options' => $options,
                 'result' => $result,
-                'fileSize' => strlen($result->content),
+                'fileSize' => strlen($result->content) + $result->fileSize,
             ])
             ->renderResponse('Export/Index');
     }
@@ -75,12 +80,20 @@ final class ExportController
         if ($tree === null) {
             return new Response(null, 403);
         }
-        $result = $this->export($tree, ExportOptions::fromForm((array)$request->getParsedBody()));
+        $options = ExportOptions::fromForm((array)$request->getParsedBody(), $this->livingAgeSetting->get($tree['folders'][0]));
+        $result = $this->export($tree, $options);
+        $fileName = $this->getFileName($tree['title']);
+        $stream = $this->streamFactory->createStream($result->content);
+        if ($options->withPhotos) {
+            set_time_limit(self::MAX_SECONDS);
+            $stream = new SelfEmittableLazyOpenStream($this->zipWriter->write($fileName, $result->content, $result->files));
+            $fileName = pathinfo($fileName, PATHINFO_FILENAME) . '.zip';
+        }
 
-        return new Response($this->streamFactory->createStream($result->content), 200, [
+        return new Response($stream, 200, [
             'Content-Type' => 'application/octet-stream',
-            'Content-Disposition' => 'attachment; filename="' . $this->getFileName($tree['title']) . '"',
-            'Content-Length' => (string)strlen($result->content),
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            'Content-Length' => (string)$stream->getSize(),
             'Cache-Control' => 'no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -99,16 +112,12 @@ final class ExportController
         );
     }
 
-    /**
-     * The privacy settings of the family tree also define who may be alive here.
-     */
     private function getDefaultOptions(int $folder): ExportOptions
     {
-        $settings = $this->treeSettingsService->applyTo(['privacyBirthAgo' => ExportOptions::DEFAULT_LIVING_AGE], [$folder]);
         $user = $this->getBackendUser()->user;
 
         return new ExportOptions(
-            livingAge: max(1, (int)$settings['privacyBirthAgo']),
+            livingAge: $this->livingAgeSetting->get($folder),
             submitter: trim((string)$user['realName']) ?: (string)$user['username']
         );
     }

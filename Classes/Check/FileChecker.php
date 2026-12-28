@@ -19,7 +19,7 @@ final class FileChecker
     private const MAX_EXAMPLE_LENGTH = 120;
 
     /** Messages about data that would get lost or be wrong, all others are only hints */
-    private const ERRORS = ['damagedCharacters', 'duplicateId', 'missingRecord', 'ancestorLoop'];
+    private const ERRORS = ['damagedCharacters', 'duplicateId', 'missingRecord', 'ancestorLoop', 'missingFile', 'damagedFile', 'fileType', 'tooManyFiles'];
 
     private const RECORDS = ['HEAD', 'SUBM', 'SUBN', 'INDI', 'FAM', 'SOUR', 'REPO', 'NOTE', 'OBJE'];
 
@@ -60,7 +60,7 @@ final class FileChecker
                 'places' => count($plan->places),
                 'sources' => count($document->getRecords('SOUR')),
                 'notes' => count($document->getRecords('NOTE')),
-                'media' => $plan->mediaCount,
+                'media' => count($plan->media),
             ],
             $this->buildMessages(),
             $this->sortWithoutField($plan),
@@ -245,6 +245,20 @@ final class FileChecker
         if (count($this->messages[$message->key]['examples']) < self::MAX_EXAMPLES) {
             $this->messages[$message->key]['examples'][] = ['line' => $message->line, 'detail' => $message->detail];
         }
+    }
+
+    /**
+     * Groups messages by their kind.
+     *
+     * @param list<Message> $messages
+     * @return list<array{key:string, count:int, isError:bool, examples:list<array{line:int, detail:string}>}>
+     */
+    public function summarize(array $messages): array
+    {
+        $this->messages = [];
+        array_map($this->addMessage(...), $messages);
+
+        return $this->buildMessages();
     }
 
     /**

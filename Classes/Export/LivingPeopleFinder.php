@@ -12,7 +12,7 @@ use KBM\GyGedcom\Tree\FamilyTree;
  *
  * Many people have no dates at all. For them the latest possible year of birth is derived from their relatives: parents
  * are older than their children, and children are born during the life of their mother. Who is still unknown after that
- * counts as living, so nobody is published by mistake. The own year of birth always takes precedence: a wrong date of a
+ * counts as living, so nobody is published by mistake. Like in genealogy, somebody whose address is in use is alive. The own year of birth always takes precedence: a wrong date of a
  * relative must not make somebody older.
  */
 final class LivingPeopleFinder
@@ -35,7 +35,7 @@ final class LivingPeopleFinder
         $latestBirth = $this->findLatestBirthYears($tree);
         $living = [];
         foreach ($tree->people as $uid => $person) {
-            if (!$this->isDead($person) && $latestBirth[$uid] > $currentYear - $livingAge) {
+            if (!$this->isDead($person) && ($latestBirth[$uid] >= $currentYear - $livingAge || (int)$person['address_in_use'] === 1)) {
                 $living[$uid] = $latestBirth[$uid] !== PHP_INT_MAX;
             }
         }

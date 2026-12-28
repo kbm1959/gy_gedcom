@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KBM\GyGedcom\Import;
+
+use KBM\GyGedcom\Gedcom\GedcomException;
+
+/**
+ * Uploaded file: either a GEDCOM file or a ZIP file with a GEDCOM file and its photos
+ *
+ * Nothing in the archive is trusted. Files are never unpacked under the name they have in the archive.
+ */
+final class ImportFile
+{
+    public const MAX_GEDCOM_SIZE = 10 * 1024 * 1024;
+    private const MAX_FILE_SIZE = 200 * 1024 * 1024;
+    /** Size of all unpacked files */
+    private const MAX_TOTAL_SIZE = 4 * 1024 * 1024 * 1024;
+    private const MAX_FILES = 50000;
+
+    private int $unpackedSize = 0;
+
+    /**
+     * @param array<string, int> $entries Number of the files in the archive by their path, in lower case
+     * @param array<string, list<string>> $pathsByName The same paths by the name of the file without folder
+     */
+    private function __construct(
+        public readonly string $gedcom,
+        private readonly ?\ZipArchive $archive = null,
+        private readonly array $entries = [],
+        private readonly array $pathsByName = []
+    ) {
+    }
+
+    /**
+     * @throws GedcomException
+     */
+    public static function open(string $path): self
+    {
+        if ((string)file_get_contents($path, false, null, 0, 4) !== "PK\x03\x04") {
+            if ((int)filesize($path) > self::MAX_GEDCOM_SIZE) {
+                throw new GedcomException('error.size', (string)(self::MAX_GEDCOM_SIZE / 1024 / 1024));
+            }
+
+            return new self((string)file_get_contents($path));
+        }
+        if (!class_exists(\ZipArchive::class)) {
+            throw new GedcomException('error.noZip');
+        }
+
+        $archive = new \ZipArchive();
+        if ($archive->open($path, \ZipArchive::RDONLY) !== true || $archive->numFiles > self::MAX_FILES) {
+            throw new GedcomException('error.zip');
+        }
+        $entries = $gedcomFiles = $pathsByName = [];
+        for ($index = 0; $index < $archive->numFiles; $index++) {
+            $name = self::normalize((string)$archive->getNameIndex($index));
+            // Folders and files added by macOS or Windows are no content.
+            if ($name === '' || str_ends_with($name, '/') || preg_match('#(^|/)(__macosx/|\.|thumbs\.db$|desktop\.ini$)#', $name) === 1) {
+                continue;
+            }
+            if (preg_match('/\.(ged|gedcom)$/', $name) === 1) {
+                $gedcomFiles[] = $index;
+            } elseif (!isset($entries[$name])) {
+                $entries[$name] = $index;
+                $pathsByName[self::getName($name)][] = $name;
+            }
+        }
+        if (count($gedcomFiles) !== 1) {
+            throw new GedcomException('error.zipContent', (string)count($gedcomFiles));
+        }
+
+        $stream = $archive->getStreamIndex($gedcomFiles[0]);
+        $gedcom = $stream === false ? false : stream_get_contents($stream, self::MAX_GEDCOM_SIZE + 1);
+        if ($gedcom === false) {
+            throw new GedcomException('error.zip');
+        }
+        if (strlen($gedcom) > self::MAX_GEDCOM_SIZE) {
+            throw new GedcomException('error.size', (string)(self::MAX_GEDCOM_SIZE / 1024 / 1024));
+        }
+
+        return new self($gedcom, $archive, $entries, $pathsByName);
+    }
+
+    public function isArchive(): bool
+    {
+        return $this->archive !== null;
+    }
+
+    /**
+     * Finds a file by the path in the GEDCOM file. Other programs often write the complete path on their computer, for
+     * example "C:\Fotos\anna.jpg". Then the file with the most matching folders is used, if there is only one.
+     *
+     * @return string|null Path in the archive for {@see self::extract()}
+     */
+    public function find(string $reference): ?string
+    {
+        $path = self::normalize($reference);
+        foreach ([$path, self::normalize(rawurldecode($reference))] as $candidate) {
+            if (isset($this->entries[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        $matches = [];
+        foreach ($this->pathsByName[self::getName($path)] ?? [] as $entry) {
+            $matches[$entry] = $this->countCommonFolders($entry, $path);
+        }
+        if ($matches === []) {
+            return null;
+        }
+        $best = array_keys($matches, max($matches), true);
+
+        return count($best) === 1 ? (string)$best[0] : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getPaths(): array
+    {
+        return array_map(strval(...), array_keys($this->entries));
+    }
+
+    /**
+     * Unpacks a file. The announced size may be wrong, so the size is checked while writing.
+     *
+     * @param string $path Result of {@see self::find()}
+     */
+    public function extract(string $path, string $target): bool
+    {
+        $source = $this->archive?->getStreamIndex($this->entries[$path]) ?? false;
+        if ($source === false) {
+            return false;
+        }
+        $limit = min(self::MAX_FILE_SIZE, self::MAX_TOTAL_SIZE - $this->unpackedSize);
+        $destination = fopen($target, 'xb');
+        if ($destination === false) {
+            throw new \RuntimeException('The temporary file could not be created.', 1798400008);
+        }
+        $size = stream_copy_to_stream($source, $destination, $limit + 1);
+        $isComplete = feof($source) || fread($source, 1) === '';
+        fclose($source);
+        fclose($destination);
+        $this->unpackedSize += (int)$size;
+        $expectedSize = $this->archive?->statIndex($this->entries[$path])['size'] ?? -1;
+
+        return $size !== false && $size <= $limit && $isComplete && $size === $expectedSize;
+    }
+
+    /**
+     * Upper and lower case, the kind of slashes and the way to store accents differ between operating systems.
+     */
+    private static function normalize(string $path): string
+    {
+        $path = str_replace('\\', '/', mb_scrub($path, 'UTF-8'));
+        $path = preg_replace('#^file:/*|^(\./)+#i', '', trim($path)) ?? $path;
+
+        return mb_strtolower(\Normalizer::normalize($path) ?: $path);
+    }
+
+    private static function getName(string $path): string
+    {
+        return substr((string)strrchr('/' . $path, '/'), 1);
+    }
+
+    private function countCommonFolders(string $pathOne, string $pathTwo): int
+    {
+        $partsOne = array_reverse(explode('/', $pathOne));
+        $partsTwo = array_reverse(explode('/', $pathTwo));
+        $count = 0;
+        while (isset($partsOne[$count], $partsTwo[$count]) && $partsOne[$count] === $partsTwo[$count]) {
+            $count++;
+        }
+
+        return $count;
+    }
+}

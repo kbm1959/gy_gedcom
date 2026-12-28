@@ -8,6 +8,8 @@ namespace KBM\GyGedcom\Tree;
  * All data of a family tree as database rows with their uid as key
  *
  * @phpstan-type Row array<string, mixed>
+ * @phpstan-import-type Photo from PhotoLoader
+ * @phpstan-import-type PhotoFile from PhotoLoader
  */
 final class FamilyTree
 {
@@ -20,6 +22,8 @@ final class FamilyTree
      * @param array<string, array<int, string>> $names Names, titles and other short texts by table and uid
      * @param array<string, array<int, list<int>>> $links Uids of these records by field and person
      * @param int $hiddenPeople Number of people who are hidden and therefore missing
+     * @param array<int, list<Photo>> $photos Photos and other files by person, also of hidden people
+     * @param array<int, PhotoFile> $files
      */
     public function __construct(
         public readonly array $people,
@@ -29,7 +33,9 @@ final class FamilyTree
         public readonly array $sources = [],
         public readonly array $names = [],
         public readonly array $links = [],
-        public readonly int $hiddenPeople = 0
+        public readonly int $hiddenPeople = 0,
+        public readonly array $photos = [],
+        public readonly array $files = []
     ) {
     }
 

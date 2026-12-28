@@ -42,6 +42,8 @@ final class GedcomExporterTest extends TestCase
             4 LATI N49.5
             4 LONG W6.25
             3 _POST 66687
+            3 _REGION Saarland
+            3 _COUNTRY Deutschland
             3 NOTE Ortsteil
             2 SOUR @S7@
             1 DEAT
@@ -54,6 +56,8 @@ final class GedcomExporterTest extends TestCase
             4 LATI N49.5
             4 LONG W6.25
             3 _POST 66687
+            3 _REGION Saarland
+            3 _COUNTRY Deutschland
             3 NOTE Ortsteil
             2 TYPE current address
             2 ADDR Weg 1
@@ -141,7 +145,7 @@ final class GedcomExporterTest extends TestCase
         );
         $text = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete))->content;
 
-        $this->assertLines("1 NAME /Early/\n2 TYPE married\n2 SURN Early\n2 _FAMS F1\n1 NAME /Late/\n2 TYPE married\n2 SURN Late\n2 _FAMS F2", $text);
+        $this->assertLines("1 NAME /Early/\n2 TYPE married\n2 SURN Early\n2 _FAMILY F1\n1 NAME /Late/\n2 TYPE married\n2 SURN Late\n2 _FAMILY F2", $text);
         $this->assertLines("0 @F1@ FAM\n1 HUSB @I3@\n1 WIFE @I1@", $text);
     }
 
@@ -195,6 +199,59 @@ final class GedcomExporterTest extends TestCase
         $options = ExportOptions::fromForm(['version' => '9', 'livingPeople' => ['x'], 'livingAge' => '-5', 'withContacts' => 'yes']);
 
         self::assertEquals(new ExportOptions(), $options);
+    }
+
+    public function testVersion555UsesOnlyAllowedTags(): void
+    {
+        $text = $this->export($this->buildTree(), new ExportOptions(GedcomVersion::V555, LivingPeople::Complete))->content;
+
+        $this->assertLines("3 _ZIP 66687\n3 _REGION Saarland\n3 _COUNTRY Deutschland", $text);
+        self::assertStringNotContainsString('_POST', $text);
+    }
+
+    public function testPhotos(): void
+    {
+        $photo = static fn (int $file, array $values = []): array => [...['file' => $file, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''], ...$values];
+        $file = static fn (string $name, array $values = []): array => [...['name' => $name, 'extension' => strtolower(pathinfo($name, PATHINFO_EXTENSION)), 'size' => 10, 'isAvailable' => true, 'title' => '', 'description' => '', 'alternative' => '', 'date' => ''], ...$values];
+        $whole = '{"default":{"cropArea":{"x":0,"y":0,"width":1,"height":1},"selectedRatio":"NaN","focusArea":null}}';
+        $part = '{"default":{"cropArea":{"x":0.1,"y":0,"width":0.5,"height":1}}}';
+        $tree = new FamilyTree(
+            [1 => $this->person(1, ['death_year' => 1900]), 2 => $this->person(2, ['birth_year' => 2000]), 3 => $this->person(3, ['death_year' => 1901])],
+            photos: [
+                1 => [$photo(10, ['crop' => $whole]), $photo(11, ['title' => 'Own', 'description' => '', 'crop' => $part]), $photo(12), $photo(13), $photo(14, ['field' => 'media'])],
+                2 => [$photo(12)],
+                3 => [$photo(10)],
+                9 => [$photo(15)],
+            ],
+            files: [
+                10 => $file('Anna.jpg', ['title' => 'Anna', 'description' => "Hof\nTrier", 'alternative' => 'Hof', 'date' => 'ca. 1895']),
+                11 => $file('anna.JPG', ['date' => '24.12.1899', 'description' => 'Kirche']), 12 => $file('group.jpg'), 13 => $file('lost.jpg', ['isAvailable' => false]), 14 => $file('a.pdf'), 15 => $file('hidden.jpg'),
+            ]
+        );
+        $result = $this->export($tree, new ExportOptions(withPhotos: true));
+
+        self::assertSame(['media/Anna.jpg' => 10, 'media/anna-2.JPG' => 11, 'media/a.pdf' => 14], $result->files);
+        self::assertSame(30, $result->fileSize);
+        self::assertSame(['protectedFiles' => 1, 'missingFiles' => 1], array_intersect_key(array_map(static fn (array $remark): int => $remark['count'], $result->remarks), ['protectedFiles' => 1, 'missingFiles' => 1, 'files' => 1]));
+        $this->assertLines("1 OBJE @O10@\n1 OBJE @O11@\n2 _TITLE Own\n2 _CAPTION\n2 _CROP " . $part . "\n1 OBJE @O14@\n2 _USE media\n0 @I2@", $result->content);
+        $this->assertLines("0 @O10@ OBJE\n1 FILE media/Anna.jpg\n2 FORM jpg\n3 TYPE photo\n2 TITL Anna\n1 NOTE Hof\n2 CONT Trier\n1 _ALT Hof\n1 _TAKEN ABT 1895\n0 @O11@", $result->content);
+        $this->assertLines("1 NOTE Kirche\n1 _TAKEN 24 DEC 1899\n", $result->content);
+
+        $result = $this->export($tree, new ExportOptions());
+        self::assertStringNotContainsString('OBJE', $result->content);
+        self::assertSame(6, $result->remarks['files']['count']);
+    }
+
+    public function testMaximumAge(): void
+    {
+        $tree = new FamilyTree([
+            1 => $this->person(1, ['birth_year' => 1926]),
+            2 => $this->person(2, ['birth_year' => 1925]),
+            3 => $this->person(3, ['birth_year' => 1900, 'address_in_use' => 1]),
+        ]);
+
+        self::assertSame([1 => true, 3 => true], (new LivingPeopleFinder())->find($tree, 100, 2026));
+        self::assertSame(90, ExportOptions::fromForm([], 90)->livingAge);
     }
 
     private function export(FamilyTree $tree, ExportOptions $options): ExportResult

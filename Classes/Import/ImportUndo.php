@@ -7,6 +7,7 @@ namespace KBM\GyGedcom\Import;
 use Doctrine\DBAL\ArrayParameterType;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -47,7 +48,9 @@ final class ImportUndo
         private readonly ConnectionPool $connectionPool,
         private readonly CacheManager $cacheManager,
         private readonly ImportRepository $importRepository,
-        private readonly ImportTargets $importTargets
+        private readonly ImportTargets $importTargets,
+        private readonly PhotoStorage $photoStorage,
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -127,8 +130,14 @@ final class ImportUndo
             throw $exception;
         }
         // Not in the transaction: the database would end it when TYPO3 empties its caches.
+        $this->photoStorage->delete(array_values($records['sys_file'] ?? []), $import['report']['newPhotoFolders'] ?? []);
         $this->importTargets->deleteEmpty(array_values($records['pages'] ?? []), $user);
-        $this->cacheManager->flushCachesInGroup('pages');
+        try {
+            $this->cacheManager->flushCachesInGroup('pages');
+        } catch (\Exception $exception) {
+            // Everything is saved, so this must not look like a failure.
+            $this->logger->error('Caches not cleared after a GEDCOM import or undo', ['exception' => $exception]);
+        }
 
         return true;
     }
@@ -168,7 +177,7 @@ final class ImportUndo
     }
 
     /**
-     * Removes photos from the deleted people. The files stay in the file list.
+     * Removes photos from the deleted people. The files are deleted afterwards.
      *
      * @param list<int> $people
      */

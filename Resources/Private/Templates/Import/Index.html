@@ -12,8 +12,8 @@
 	<form action="{f:be.uri(route: 'gy_gedcom.check', parameters: {id: id})}" method="post" enctype="multipart/form-data">
 		<div class="form-group">
 			<label class="form-label" for="gy-gedcom-file"><f:translate key="{labels}index.file" /></label>
-			<input class="form-control" type="file" id="gy-gedcom-file" name="file" accept=".ged,.gedcom,.txt" aria-describedby="gy-gedcom-file-hint" required>
-			<div class="form-text" id="gy-gedcom-file-hint"><f:translate key="{labels}index.hint" arguments="{0: maxFileSize}" /></div>
+			<input class="form-control" type="file" id="gy-gedcom-file" name="file" accept=".ged,.gedcom,.txt,.zip" aria-describedby="gy-gedcom-file-hint" required>
+			<div class="form-text" id="gy-gedcom-file-hint"><f:translate key="{labels}index.hint" arguments="{0: maxFileSize, 1: maxZipSize}" /></div>
 		</div>
 		<button class="btn btn-primary"><f:translate key="{labels}index.check" /></button>
 	</form>

@@ -9,6 +9,7 @@
 		<f:format.date format="d.m.Y H:i">@{import.crdate}</f:format.date>, {import.username}<br>
 		<f:translate key="{labels}show.program" arguments="{0: import.program}" /><br>
 		<f:translate key="{labels}show.tree" arguments="{0: import.tree}" />
+		<f:if condition="{import.report.photoFolder}"><br><f:translate key="{labels}show.photoFolder" arguments="{0: import.report.photoFolder}" /></f:if>
 	</p>
 	<f:if condition="{import.undone_at}"><div class="alert alert-info"><f:translate key="{labels}show.undone" />: <f:format.date format="d.m.Y H:i">@{import.undone_at}</f:format.date>, {import.undone_by}</div></f:if>
 

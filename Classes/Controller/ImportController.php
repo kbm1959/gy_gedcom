@@ -6,11 +6,13 @@ namespace KBM\GyGedcom\Controller;
 
 use KBM\GyGedcom\Check\FileChecker;
 use KBM\GyGedcom\Gedcom\GedcomException;
+use KBM\GyGedcom\Import\ImportFile;
 use KBM\GyGedcom\Import\ImportRepository;
 use KBM\GyGedcom\Import\ImportService;
 use KBM\GyGedcom\Import\ImportTargets;
 use KBM\GyGedcom\Import\ImportUndo;
 use KBM\GyGedcom\Import\PendingFiles;
+use KBM\GyGedcom\Import\PhotoStorage;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -25,6 +27,7 @@ use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Messaging\FlashMessage;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Backend module to check and import GEDCOM files, with the history of the imports
@@ -33,7 +36,6 @@ use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 final class ImportController
 {
     private const LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:';
-    private const MAX_FILE_SIZE = 10 * 1024 * 1024;
     /** Large files need more time than PHP usually has for a page */
     private const MAX_SECONDS = 900;
 
@@ -46,7 +48,8 @@ final class ImportController
         private readonly ImportTargets $importTargets,
         private readonly ImportRepository $importRepository,
         private readonly ImportUndo $importUndo,
-        private readonly PendingFiles $pendingFiles
+        private readonly PendingFiles $pendingFiles,
+        private readonly PhotoStorage $photoStorage
     ) {
     }
 
@@ -61,28 +64,40 @@ final class ImportController
     public function checkAction(ServerRequestInterface $request): ResponseInterface
     {
         $file = $request->getUploadedFiles()['file'] ?? null;
+        $maxFileSize = GeneralUtility::getMaxUploadFileSize() * 1024;
+        if ($file === null && (int)($request->getServerParams()['CONTENT_LENGTH'] ?? 0) > $maxFileSize) {
+            // PHP removes everything if the request is larger than post_max_size.
+            return $this->renderForm($request, 'error.size', $this->formatSize($maxFileSize));
+        }
         if (!$file instanceof UploadedFileInterface || $file->getError() === UPLOAD_ERR_NO_FILE) {
             return $this->renderForm($request, 'error.noFile');
         }
-        if (in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $file->getSize() > self::MAX_FILE_SIZE) {
-            return $this->renderForm($request, 'error.size', (string)(self::MAX_FILE_SIZE / 1024 / 1024));
+        if (in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            return $this->renderForm($request, 'error.size', $this->formatSize($maxFileSize));
         }
         if ($file->getError() !== UPLOAD_ERR_OK) {
             return $this->renderForm($request, 'error.upload');
         }
 
-        $content = (string)$file->getStream();
+        $user = $this->getBackendUser();
+        $userUid = (int)$user->user['uid'];
+        $fileName = basename((string)$file->getClientFilename());
+        $upload = $this->pendingFiles->store($userUid, $fileName, $file);
         set_time_limit(self::MAX_SECONDS);
         try {
-            ['document' => $document, 'result' => $result] = $this->importService->check($content);
+            ['document' => $document, 'plan' => $plan, 'result' => $result] = $this->importService->check(ImportFile::open($this->pendingFiles->getPath($userUid, $upload)));
         } catch (GedcomException $exception) {
+            $this->pendingFiles->remove($userUid);
+
             return $this->renderForm($request, $exception->getMessage(), $exception->argument);
         }
 
-        $user = $this->getBackendUser();
-        $fileName = basename((string)$file->getClientFilename());
         $targets = $result->isImportable() ? $this->importTargets->findAll($user) : [];
         $mayCreate = $result->isImportable() && $user->isAdmin() && $user->workspace === 0;
+        if ($targets === [] && !$mayCreate) {
+            $this->pendingFiles->remove($userUid);
+        }
+        $page = $this->getPageUid($request);
 
         return $this->createModuleTemplate($request)
             ->assignMultiple([
@@ -98,7 +113,10 @@ final class ImportController
                 'mayCreate' => $mayCreate,
                 'title' => pathinfo($fileName, PATHINFO_FILENAME),
                 // Not "token": TYPO3 uses this name for its own protection of forms.
-                'upload' => $targets !== [] || $mayCreate ? $this->pendingFiles->store((int)$user->user['uid'], $fileName, $content) : '',
+                'upload' => $upload,
+                'hasPhotos' => $plan->photos !== [],
+                'photoFolder' => $plan->photos === [] ? '' : $this->photoStorage->getDefaultFolder(isset($targets[$page]) ? $page : 0),
+                'photoFolders' => $plan->photos === [] ? [] : $this->photoStorage->findFolders(),
             ])
             ->renderResponse('Import/Check');
     }
@@ -117,11 +135,20 @@ final class ImportController
         // The import must not stop halfway if the user closes the page.
         ignore_user_abort(true);
         try {
-            $result = $this->importService->import($file['content'], $file['name'], (int)$text('folder'), mb_substr($text('title'), 0, 255), $user);
+            $result = $this->importService->import(
+                ImportFile::open($file['path']),
+                $file['name'],
+                (int)$text('folder'),
+                mb_substr($text('title'), 0, 255),
+                $text('withPhotos') === '1' ? $text('photoFolder') : null,
+                $user
+            );
         } catch (\Throwable $exception) {
             $this->logger->error('GEDCOM import failed', ['exception' => $exception]);
 
             return $this->renderForm($request, 'error.import', $exception->getMessage());
+        } finally {
+            @unlink($file['path']);
         }
         if ($result['error'] !== '') {
             return $this->renderForm($request, $result['error'], $result['argument']);
@@ -194,10 +221,16 @@ final class ImportController
             ->assignMultiple([
                 'error' => $error,
                 'argument' => $argument,
-                'maxFileSize' => self::MAX_FILE_SIZE / 1024 / 1024,
+                'maxFileSize' => $this->formatSize(ImportFile::MAX_GEDCOM_SIZE),
+                'maxZipSize' => $this->formatSize(GeneralUtility::getMaxUploadFileSize() * 1024),
             ])
             ->renderResponse('Import/Index')
             ->withStatus($error === '' ? 200 : 422);
+    }
+
+    private function formatSize(int $bytes): string
+    {
+        return (string)round($bytes / 1024 / 1024, 1);
     }
 
     private function redirectToImport(ServerRequestInterface $request, int $uid, string $message, ContextualFeedbackSeverity $severity = ContextualFeedbackSeverity::OK): ResponseInterface

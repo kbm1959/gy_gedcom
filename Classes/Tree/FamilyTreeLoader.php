@@ -36,8 +36,10 @@ final class FamilyTreeLoader
         'name_suffix' => 'tx_genealogy_person_namesuffixes_mm',
     ];
 
-    public function __construct(private readonly ConnectionPool $connectionPool)
-    {
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly PhotoLoader $photoLoader
+    ) {
     }
 
     /**
@@ -55,7 +57,8 @@ final class FamilyTreeLoader
             $this->loadSources(),
             array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS))),
             array_map($this->loadLinks(...), self::LINK_TABLES),
-            $this->countAll($folders) - count($people)
+            $this->countAll($folders) - count($people),
+            ...$this->photoLoader->load($folders)
         );
     }
 

@@ -16,14 +16,20 @@ use KBM\GyGedcom\Tree\FamilyTree;
  * Converts a family tree to a GEDCOM file
  *
  * Tags with a leading underscore are own extensions, which the standard allows and other programs ignore:
- * _POST is the zip code of a place, _FAMS the family a married name belongs to.
+ * _COUNTRY and _REGION are the last parts of the name of a place, because GEDCOM has no fields for them there.
+ * _POST is the zip code of a place, as in other German programs. Version 5.5.5 does not allow this tag, because POST exists.
+ * Therefore, it is _ZIP there. _FAMILY is the family a married name belongs to.
+ * _ALT is the alternative text of a photo and _TAKEN its date. Below the link from a person to a photo, _USE tells that the
+ * file is not in the field for photos. _TITLE, _CAPTION, _ALT and _CROP are only there if they differ for this person.
  */
 final class GedcomExporter
 {
-    private const PROGRAM = 'GY_GEDCOM';
-    private const PROGRAM_VERSION = '0.3.0';
+    public const PROGRAM = 'GY_GEDCOM';
+    private const PROGRAM_VERSION = '0.4.0';
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
+    private const PHOTO_FOLDER = 'media/';
+    private const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'svg'];
 
     private FamilyTree $tree;
     private ExportOptions $options;
@@ -37,6 +43,12 @@ final class GedcomExporter
     private array $sourceTexts = [];
     /** @var array<int, true> */
     private array $usedLocations = [];
+    /** @var array<int, GedcomNode> Records of the used files by uid */
+    private array $photoRecords = [];
+    /** @var array<string, int> Uids of the used files by path */
+    private array $files = [];
+    /** @var array<int, true> Files that also belong to somebody whose data is not exported completely */
+    private array $protectedFiles = [];
     /** @var array<string, array{count:int, examples:list<string>}> */
     private array $remarks = [];
 
@@ -52,7 +64,7 @@ final class GedcomExporter
     {
         $this->tree = $tree;
         $this->options = $options;
-        $this->sources = $this->sourceTexts = $this->usedLocations = $this->remarks = [];
+        $this->sources = $this->sourceTexts = $this->usedLocations = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
@@ -65,6 +77,11 @@ final class GedcomExporter
             }
         }
         $this->families = array_intersect_key($this->families, $familyRecords);
+        foreach ($tree->photos as $uid => $photos) {
+            if (!isset($tree->people[$uid]) || !$this->isComplete($uid)) {
+                $this->protectedFiles += array_fill_keys(array_column($photos, 'file'), true);
+            }
+        }
         $personRecords = $this->buildPeople($relations);
 
         $records = [
@@ -73,6 +90,7 @@ final class GedcomExporter
             ...$personRecords,
             ...array_values($familyRecords),
             ...array_values($this->sources),
+            ...array_values($this->photoRecords),
         ];
         if ($tree->hiddenPeople > 0) {
             $this->remarks['hidden'] = ['count' => $tree->hiddenPeople, 'examples' => []];
@@ -85,8 +103,11 @@ final class GedcomExporter
                 'families' => count($familyRecords),
                 'places' => count($this->usedLocations),
                 'sources' => count($this->sources),
+                'media' => count($this->files),
             ],
-            $this->remarks
+            $this->remarks,
+            $this->files,
+            array_sum(array_map(static fn (int $uid): int => $tree->files[$uid]['size'], $this->files))
         );
     }
 
@@ -186,6 +207,7 @@ final class GedcomExporter
             if ($this->isComplete($uid)) {
                 $this->addPersonSources($record, $person);
                 $this->addText($record, 'NOTE', $person['comment']);
+                $this->addPhotos($record, $uid);
             }
             $records[] = $record;
         }
@@ -228,7 +250,7 @@ final class GedcomExporter
             $this->addText($name, 'GIVN', $given);
             $name->add('SURN', $marriedName);
             if (count($marriages) > 1) {
-                $name->add('_FAMS', $family->id);
+                $name->add('_FAMILY', $family->id);
             }
         }
     }
@@ -254,11 +276,6 @@ final class GedcomExporter
         $this->addText($record, 'RELI', $this->tree->getName('denomination', $person['denomination']));
         $this->addText($record, 'EDUC', $person['education']);
         $this->addResidences($record, $person);
-
-        $files = (int)$person['image'] + (int)$person['media'];
-        if ($files > 0) {
-            $this->addRemark('files', $label, $files);
-        }
     }
 
     /**
@@ -309,7 +326,9 @@ final class GedcomExporter
             $map->add('LATI', ((float)$latitude < 0 ? 'S' : 'N') . ltrim($latitude, '+-'));
             $map->add('LONG', ((float)$longitude < 0 ? 'W' : 'E') . ltrim($longitude, '+-'));
         }
-        $this->addText($place, '_POST', $this->getZip($location));
+        $this->addText($place, $this->options->version === GedcomVersion::V555 ? '_ZIP' : '_POST', $this->getZip($location));
+        $this->addText($place, '_REGION', $location['region_name']);
+        $this->addText($place, '_COUNTRY', $location['country_name']);
         $this->addText($place, 'NOTE', $this->join("\n", $location['lo_comment'], $location['location_link']));
     }
 
@@ -326,6 +345,108 @@ final class GedcomExporter
             $this->addText($this->sources[$id], 'NOTE', $this->join("\n", $source['s_comment'], $source['source_link']));
         }
         $node->add('SOUR', '', $id);
+    }
+
+    private function addPhotos(GedcomNode $record, int $uid): void
+    {
+        $photos = $this->tree->photos[$uid] ?? [];
+        if ($photos !== [] && !$this->options->withPhotos) {
+            $this->addRemark('files', $this->getLabel($uid), count($photos));
+            return;
+        }
+        foreach ($photos as $photo) {
+            $file = $this->tree->files[$photo['file']];
+            $example = $this->getLabel($uid) . ': ' . ($file['name'] ?: '?');
+            if (isset($this->protectedFiles[$photo['file']])) {
+                $this->addRemark('protectedFiles', $example);
+                continue;
+            }
+            if (!$file['isAvailable']) {
+                $this->addRemark('missingFiles', $example);
+                continue;
+            }
+            $this->photoRecords[$photo['file']] ??= $this->buildPhoto($photo['file']);
+            $link = $record->add('OBJE', '', 'O' . $photo['file']);
+            if ($photo['field'] !== 'image') {
+                $link->add('_USE', $photo['field'] === 'media' ? 'media' : 'poster');
+            }
+            foreach (['title' => '_TITLE', 'description' => '_CAPTION', 'alternative' => '_ALT'] as $key => $tag) {
+                if ($photo[$key] !== null && trim($photo[$key]) !== $file[$key]) {
+                    $link->add($tag, trim($photo[$key]));
+                }
+            }
+            if ($this->isCropped($photo['crop'])) {
+                $link->add('_CROP', $photo['crop']);
+            }
+        }
+    }
+
+    private function buildPhoto(int $uid): GedcomNode
+    {
+        $file = $this->tree->files[$uid];
+        $path = $this->createPath($file['name']);
+        $this->files[$path] = $uid;
+
+        $record = new GedcomNode('OBJE', '', 'O' . $uid);
+        $node = $record->add('FILE', $path);
+        $format = $node->add('FORM', $this->options->version === GedcomVersion::V555 ? strtoupper($file['extension']) : $file['extension']);
+        if (in_array($file['extension'], self::IMAGE_FORMATS, true)) {
+            $format->add('TYPE', 'photo');
+        }
+        $this->addText($node, 'TITL', $file['title']);
+        $this->addText($record, 'NOTE', $file['description']);
+        $this->addText($record, '_ALT', $file['alternative']);
+        $this->addText($record, '_TAKEN', $this->formatPhotoDate($file['date']));
+
+        return $record;
+    }
+
+    /**
+     * Files from different folders may have the same name. Windows also makes no difference between "a.jpg" and "A.JPG".
+     */
+    private function createPath(string $name): string
+    {
+        $used = array_change_key_case($this->files);
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $base = pathinfo($name, PATHINFO_FILENAME);
+        $path = self::PHOTO_FOLDER . $name;
+        for ($number = 2; isset($used[strtolower($path)]); $number++) {
+            $path = self::PHOTO_FOLDER . $base . '-' . $number . ($extension === '' ? '' : '.' . $extension);
+        }
+
+        return $path;
+    }
+
+    /**
+     * Converts "24.12.1985", "12.1985", "1985" or "ca. 1985".
+     */
+    private function formatPhotoDate(string $date): string
+    {
+        if (preg_match('/^(ca\. )?(?:(?:(\d{2})\.)?(\d{2})\.)?(\d{4})$/', $date, $matches) !== 1) {
+            return $date;
+        }
+
+        return $this->dateFormatter->format(new GedcomDate(
+            $matches[1] === '' ? DatePrecision::Exactly : DatePrecision::About,
+            (int)$matches[2],
+            (int)$matches[3],
+            (int)$matches[4]
+        ));
+    }
+
+    /**
+     * TYPO3 also saves settings if nothing is cut off.
+     */
+    private function isCropped(string $crop): bool
+    {
+        foreach ((array)json_decode($crop, true) as $variant) {
+            $area = array_map(floatval(...), array_filter((array)($variant['cropArea'] ?? []), is_numeric(...))) + ['x' => 0.0, 'y' => 0.0, 'width' => 1.0, 'height' => 1.0];
+            if ($area['x'] > 0 || $area['y'] > 0 || $area['width'] < 1 || $area['height'] < 1 || !empty($variant['focusArea'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -365,7 +486,7 @@ final class GedcomExporter
         $city = $this->tree->locations[$cityUid] ?? null;
         $contact = new GedcomNode('RESI');
         $zip = $city === null ? '' : $this->getZip($city);
-        $text = $this->join("\n", $person['address'], $city === null ? '' : $this->join(' ', $zip, $city['city']));
+        $text = $this->join("\n", $person['address'], $city === null ? '' : $this->join(' ', $zip, trim((string)$city['city']) ?: trim((string)$city['region_name']) ?: $city['country_name']));
         if ($text !== '') {
             if ($this->options->withContacts || !isset($this->living[$uid])) {
                 if ((int)$person['address_in_use'] === 1) {

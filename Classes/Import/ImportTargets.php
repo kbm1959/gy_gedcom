@@ -96,19 +96,23 @@ final class ImportTargets
             'NEW1' => ['pid' => 0, 'title' => $title] + $folder,
             'NEW2' => ['pid' => 'NEW1', 'title' => self::DATA_FOLDER_TITLE] + $folder,
         ]], [], $user);
-        $dataHandler->process_datamap();
-        $uid = (int)($dataHandler->substNEWwithIDs['NEW1'] ?? 0);
-        $dataFolder = (int)($dataHandler->substNEWwithIDs['NEW2'] ?? 0);
-        $errors = $dataHandler->errorLog;
-        if ($uid > 0 && $dataFolder > 0) {
-            $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
-            $dataHandler->start(['pages' => [$uid => [DataFolderTsConfigListener::FIELD => $dataFolder]]], [], $user);
+        $getUid = static fn (string $key): int => (int)($dataHandler->substNEWwithIDs[$key] ?? 0);
+        try {
             $dataHandler->process_datamap();
-            array_push($errors, ...$dataHandler->errorLog);
-        }
-        if ($errors !== [] || $uid === 0 || $dataFolder === 0) {
-            $this->deleteEmpty(array_values(array_filter([$uid, $dataFolder])), $user);
-            throw new \RuntimeException('The folders could not be created. ' . implode(' ', $errors), 1798400004);
+            [$uid, $dataFolder] = [$getUid('NEW1'), $getUid('NEW2')];
+            $errors = $dataHandler->errorLog;
+            if ($uid > 0 && $dataFolder > 0) {
+                $secondDataHandler = GeneralUtility::makeInstance(DataHandler::class);
+                $secondDataHandler->start(['pages' => [$uid => [DataFolderTsConfigListener::FIELD => $dataFolder]]], [], $user);
+                $secondDataHandler->process_datamap();
+                array_push($errors, ...$secondDataHandler->errorLog);
+            }
+            if ($errors !== [] || $uid === 0 || $dataFolder === 0) {
+                throw new \RuntimeException('The folders could not be created. ' . implode(' ', $errors), 1798400004);
+            }
+        } catch (\Throwable $exception) {
+            $this->deleteEmpty(array_values(array_filter([$getUid('NEW1'), $getUid('NEW2')])), $user);
+            throw $exception;
         }
 
         return ['uid' => $uid, 'title' => $title, 'path' => '/' . $title, 'dataFolder' => $dataFolder];

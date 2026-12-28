@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Import;
 
+use KBM\GyGedcom\Export\GedcomExporter;
 use KBM\GyGedcom\Gedcom\DateParser;
+use KBM\GyGedcom\Gedcom\DatePrecision;
 use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
@@ -49,6 +51,7 @@ final class ImportPlanBuilder
         $this->countries = $countries;
         $this->getLabel = $getLabel;
         $this->plan = new ImportPlan();
+        $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
         $this->used = [];
 
         foreach ($document->getRecords('SOUR') as $source) {
@@ -73,6 +76,18 @@ final class ImportPlanBuilder
                     unset($this->used[spl_object_id($node)]);
                 }
                 $this->addRest($draft, 'comment', $person);
+                $this->addPhotos([$person->id], $person);
+            }
+        }
+        foreach ($document->getRecords('FAM') as $family) {
+            if ($document->find($family->id, 'FAM') === $family) {
+                // Photos of a wedding belong to both partners.
+                $this->addPhotos(array_values($this->findParents($family->id)), $family);
+            }
+        }
+        foreach ($document->getRecords('SOUR') as $source) {
+            foreach ($this->findMedia($source) as $node) {
+                $this->plan->messages[] = new Message('mediaOfSource', $node->line, $this->toLine($source->getValue('TITL')));
             }
         }
 
@@ -343,18 +358,9 @@ final class ImportPlanBuilder
             return;
         }
         $this->use($node);
-        [$city, $rest] = $this->splitLast($name);
-        $country = $this->countries->findCountry($rest);
-        $region = 0;
-        if ($country > 0) {
-            $name = $city === '' ? $rest : $city;
-            [$city, $rest] = $this->splitLast($name);
-            $region = $city === '' ? 0 : $this->countries->findRegion($country, $rest);
-            $name = $region > 0 ? $city : $name;
-        }
-
+        ['city' => $name, 'country' => $country, 'region' => $region] = $this->splitPlace($node, $name);
         $place = new RecordDraft();
-        $place->fields = ['city' => $name, 'zip' => (int)$this->take($node, '_POST'), 'country' => $country, 'region' => $region];
+        $place->fields = ['city' => $name, 'zip' => (int)($this->take($node, '_POST') ?: $this->take($node, '_ZIP')), 'country' => $country, 'region' => $region];
         $map = $node->first('MAP');
         if ($map !== null) {
             $latitude = $this->parseCoordinate($map->getValue('LATI'));
@@ -371,6 +377,54 @@ final class ImportPlanBuilder
             $place->fields['lo_comment'] = trim(implode("\n", $lines));
         }
         $draft->refer($field, 'location', $this->addPlaceDraft($place));
+    }
+
+    /**
+     * Separates the country and the region from the name of a place.
+     *
+     * @return array{city:string, country:int, region:int}
+     */
+    private function splitPlace(GedcomNode $node, string $name): array
+    {
+        $countryName = $this->toLine($node->getValue('_COUNTRY'));
+        $country = $this->countries->findCountry($countryName);
+        if ($country > 0) {
+            // Written by this extension, so nothing has to be guessed.
+            $this->take($node, '_COUNTRY');
+            $city = $this->removeLast($name, $countryName);
+            $regionName = $this->toLine($node->getValue('_REGION'));
+            $region = $this->countries->findRegion($country, $regionName);
+            if ($region > 0) {
+                $this->take($node, '_REGION');
+                $city = $this->removeLast($city, $regionName);
+            }
+
+            return ['city' => $city === '' && $region === 0 ? $countryName : $city, 'country' => $country, 'region' => $region];
+        }
+
+        [$city, $rest] = $this->splitLast($name);
+        $country = $this->countries->findCountry($rest);
+        $region = 0;
+        if ($country > 0) {
+            $name = $city === '' ? $rest : $city;
+            [$city, $rest] = $this->splitLast($name);
+            $region = $city === '' ? 0 : $this->countries->findRegion($country, $rest);
+            $name = $region > 0 ? $city : $name;
+        }
+
+        return ['city' => $name, 'country' => $country, 'region' => $region];
+    }
+
+    /**
+     * Removes the last part of the name of a place. The part itself may contain commas.
+     */
+    private function removeLast(string $name, string $part): string
+    {
+        if ($name === $part) {
+            return '';
+        }
+
+        return str_ends_with($name, ', ' . $part) ? substr($name, 0, -strlen(', ' . $part)) : $name;
     }
 
     private function addPlaceDraft(RecordDraft $place): string
@@ -439,7 +493,7 @@ final class ImportPlanBuilder
         if (trim($address->value) === '') {
             $lines = $structuredLines;
         }
-        if ($city !== '') {
+        if ($city !== '' || $this->countries->findCountry($address->getValue('CTRY')) > 0) {
             $zip = $this->take($address, 'POST');
             $country = $this->take($address, 'CTRY');
             $region = $this->take($address, 'STAE');
@@ -454,12 +508,12 @@ final class ImportPlanBuilder
             }
             $hasNumericZip = preg_match('/^[1-9]\d{0,8}$/', $zip) === 1;
             $place = new RecordDraft();
-            $place->fields = ['city' => $city, 'zip' => $hasNumericZip ? (int)$zip : 0, 'country' => $countryUid, 'region' => $regionUid];
+            $place->fields = ['city' => $city === '' && $regionUid === 0 ? $country : $city, 'zip' => $hasNumericZip ? (int)$zip : 0, 'country' => $countryUid, 'region' => $regionUid];
             $draft->refer('city', 'location', $this->addPlaceDraft($place));
             // These lines are now part of the place.
             $lines = array_diff($lines, [$city, ...($hasNumericZip || $zip === '' ? [trim($zip . ' ' . $city), trim($city . ' ' . $zip)] : [])]);
             if ($countryUid > 0) {
-                $lines = array_diff($lines, [$country]);
+                $lines = array_diff($lines, [$country, ...($regionUid > 0 ? [$region] : [])]);
             }
             if (!$hasNumericZip && $zip !== '' && !str_contains(implode("\n", $lines), $zip)) {
                 $lines[] = $zip . ' ' . $city;
@@ -628,7 +682,7 @@ final class ImportPlanBuilder
     private function addMarriedName(RecordDraft $marriage, string $field, string $familyId, string $personId, array &$names): void
     {
         foreach ($names as $index => $name) {
-            $family = $name->getValue('_FAMS');
+            $family = ($name->getValue('_FAMILY') ?: $name->getValue('_FAMS'));
             if ($family !== '' && $family !== $familyId && $this->document->find($family, 'FAM') !== null) {
                 continue;
             }
@@ -639,6 +693,110 @@ final class ImportPlanBuilder
             $names = array_values($names);
             return;
         }
+    }
+
+    /**
+     * Adds the photos of a record, also those at its events.
+     *
+     * @param list<int|string> $people
+     */
+    private function addPhotos(array $people, GedcomNode $record): void
+    {
+        foreach ($people === [] ? [] : $this->findMedia($record) as $link) {
+            $useTag = $link->getValue('_USE');
+            $crop = $link->getValue('_CROP');
+            $photo = [
+                'field' => ['media' => 'media', 'poster' => 'media_poster'][$useTag] ?? 'image',
+                'title' => null,
+                'description' => null,
+                'alternative' => null,
+                'crop' => $crop,
+            ];
+            if ($link->pointer !== '') {
+                foreach (['title' => '_TITLE', 'description' => '_CAPTION', 'alternative' => '_ALT'] as $field => $tag) {
+                    $photo[$field] = $link->first($tag) === null ? null : $link->getValue($tag);
+                }
+                $photo['title'] = $photo['title'] === null ? null : mb_strcut($photo['title'], 0, self::MAX_NAME_LENGTH, 'UTF-8');
+            }
+            foreach ($this->addMedia($link) as $key) {
+                foreach ($people as $person) {
+                    $keys = array_map(static fn (array $other): string => $other['media'] . '|' . $other['field'], $this->plan->photos[$person] ?? []);
+                    if (!in_array($key . '|' . $photo['field'], $keys, true)) {
+                        $this->plan->photos[$person][] = ['media' => $key] + $photo;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @return list<GedcomNode> All lines OBJE of a record
+     */
+    private function findMedia(GedcomNode $parent): array
+    {
+        $links = [];
+        foreach ($parent->children as $node) {
+            if ($node->tag === 'OBJE') {
+                $links[] = $node;
+            } else {
+                array_push($links, ...$this->findMedia($node));
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * Reads the files of a photo, which may be a record of its own or written directly at the person.
+     *
+     * @return list<string> Keys of the files
+     */
+    private function addMedia(GedcomNode $link): array
+    {
+        $record = $link->pointer === '' ? $link : $this->document->find($link->pointer, 'OBJE');
+        $keys = [];
+        foreach ($record?->all('FILE') ?? [] as $index => $file) {
+            $path = trim($file->value);
+            if ($path === '') {
+                continue;
+            }
+            $title = $this->toLine($file->getValue('TITL') ?: $record->getValue('TITL'));
+            $notes = array_filter(array_map($this->getNote(...), $record->all('NOTE')), static fn (?string $note): bool => (string)$note !== '');
+            // The same photo is often written at several people.
+            $key = $link->pointer === '' ? 'path:' . $path . '|' . $title . '|' . implode('|', $notes) : '@' . $link->pointer . '@' . $index;
+            $keys[] = $key;
+            $this->plan->media[$key] ??= [
+                'path' => $path,
+                'entry' => '',
+                'line' => $file->line,
+                'title' => $title,
+                'description' => implode("\n\n", $notes),
+                'alternative' => $record->getValue('_ALT'),
+                'date' => $this->readPhotoDate($record->getValue('_TAKEN') ?: $record->getValue('_DATE') ?: $record->getValue('DATE') ?: $file->getValue('_DATE') ?: $file->getValue('DATE')),
+            ];
+        }
+        if ($keys === []) {
+            $this->plan->messages[] = new Message('mediaWithoutFile', $link->line, $this->toLine($record?->getValue('TITL') ?? '@' . $link->pointer . '@'));
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Returns the date like genealogy stores it, for example "24.12.1985" or "ca. 1985", or the text if this is not possible.
+     */
+    private function readPhotoDate(string $value): string
+    {
+        $date = $this->dateParser->parse($value);
+        $isApproximate = in_array($date?->precision, [DatePrecision::About, DatePrecision::Estimated, DatePrecision::Calculated], true);
+        if ($date === null || $date->year === 0 || $date->isJulian || (!$isApproximate && $date->precision !== DatePrecision::Exactly)) {
+            return $value;
+        }
+
+        return ($isApproximate ? 'ca. ' : '')
+            . ($date->day > 0 ? sprintf('%02d.', $date->day) : '')
+            . ($date->month > 0 ? sprintf('%02d.', $date->month) : '')
+            . $date->year;
     }
 
     private function addNotes(RecordDraft $draft, string $field, GedcomNode $parent): void
@@ -685,11 +843,8 @@ final class ImportPlanBuilder
     {
         $usedTags = [];
         foreach ($parent->children as $node) {
-            if (in_array($node->tag, self::IGNORED, true)) {
-                continue;
-            }
-            if ($node->tag === 'OBJE') {
-                $this->plan->mediaCount++;
+            // Photos have their own place, see addPhotos().
+            if ($node->tag === 'OBJE' || in_array($node->tag, self::IGNORED, true)) {
                 continue;
             }
             $nodePath = [...$path, $node->tag];

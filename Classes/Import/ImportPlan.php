@@ -11,6 +11,8 @@ use KBM\GyGedcom\Gedcom\Message;
  */
 final class ImportPlan
 {
+    /** Whether the file was written by this extension */
+    public bool $isOwnFile = false;
     /** @var array<string, array<int|string, true>> Names, titles and other short texts by table */
     public array $names = [];
     /** @var array<string, RecordDraft> */
@@ -27,5 +29,16 @@ final class ImportPlan
     public array $messages = [];
     /** @var array<string, array{path:string, tag:string, isRepeated:bool, count:int, line:int, example:string}> Data that is added to comments */
     public array $withoutField = [];
-    public int $mediaCount = 0;
+    /**
+     * Photos and other files by key. "entry" is their path in the uploaded ZIP file, the date is written like "ca. 1985".
+     *
+     * @var array<string, array{path:string, entry:string, line:int, title:string, description:string, alternative:string, date:string}>
+     */
+    public array $media = [];
+    /**
+     * Files of the people in their order. A text is null if the file has the same text for everybody.
+     *
+     * @var array<int|string, list<array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string}>>
+     */
+    public array $photos = [];
 }

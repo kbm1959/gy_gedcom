@@ -243,6 +243,29 @@ final class ImportPlanBuilderTest extends TestCase
         yield 'empty levels' => ['Trier, , , Deutschland', 'Trier|0|54|0'];
     }
 
+    #[DataProvider('separatePlaces')]
+    public function testRegionAndCountryOfOwnFiles(string $name, string $region, string $country, string $expected): void
+    {
+        $lines = "0 @1@ INDI\n1 BIRT\n2 PLAC " . $name . ($region === '' ? '' : "\n3 _REGION " . $region) . "\n3 _COUNTRY " . $country . "\n3 _ZIP 7";
+        $plan = $this->plan($lines);
+
+        self::assertSame([$expected], array_keys($plan->places));
+        self::assertSame('', $plan->people['1']->fields['comment'] ?? '');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function separatePlaces(): iterable
+    {
+        yield 'complete' => ['Wadern, Saarland, Deutschland', 'Saarland', 'Deutschland', 'Wadern|7|54|88'];
+        yield 'no region, but the city ends like one' => ['Wadern, Saarland, Deutschland', '', 'Deutschland', 'Wadern, Saarland|7|54|0'];
+        yield 'city is called like the region' => ['Saarland, Saarland, Deutschland', 'Saarland', 'Deutschland', 'Saarland|7|54|88'];
+        yield 'only region' => ['Saarland, Deutschland', 'Saarland', 'Deutschland', '|7|54|88'];
+        yield 'only country' => ['Deutschland', '', 'Deutschland', 'Deutschland|7|54|0'];
+        yield 'name in another language' => ['Trier, Kurtrier', '', 'Germany', 'Trier, Kurtrier|7|54|0'];
+    }
+
     public function testRelationsAndSources(): void
     {
         $plan = $this->plan("0 @1@ INDI\n1 ASSO @2@\n2 RELA Taufpate\n2 NOTE am Sonntag\n1 ASSO @9@\n2 RELA Freund\n1 SOUR @S1@\n2 PAGE 3\n1 SOUR Tante\n1 BIRT\n2 SOUR Hebamme\n0 @2@ INDI\n1 ASSO @1@\n2 RELA related\n0 @S1@ SOUR\n1 TITL " . str_repeat('a', 300));
