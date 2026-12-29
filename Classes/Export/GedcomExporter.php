@@ -400,8 +400,11 @@ final class GedcomExporter
             $node = $this->buildEvent($tag, $person, $event, $label);
             if ($event === 'death') {
                 $this->addText($node, 'CAUS', $person['death_reason']);
+                if ((int)($person['deceased'] ?? 0) === 1 && (int)$person['death_year'] === 0) {
+                    $node->value = 'Y';
+                }
             }
-            if ($node->children !== []) {
+            if ($node->children !== [] || $node->value !== '') {
                 $record->children[] = $node;
             }
         }

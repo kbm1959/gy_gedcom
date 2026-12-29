@@ -55,6 +55,10 @@ final class DateParser
                 : new GedcomDate($isTimespan ? DatePrecision::Timespan : DatePrecision::Between, ...$first, ...$second, isJulian: $isJulian);
         }
 
+        if (preg_match('/^(?:(?:ABT|CAL|EST)\.? )?(.* )?(\d{3,4})\/(\d{3,4})$/', $text, $matches) === 1) {
+            return $this->parseTwoYears($matches[1], (int)$matches[2], (int)$matches[3], $isJulian);
+        }
+
         $precision = DatePrecision::Exactly;
         if (preg_match('/^(BEF|AFT|ABT|CAL|EST|FROM|TO|INT)\.? (.+)$/', $text, $matches) === 1) {
             $precision = self::PRECISIONS[$matches[1]];
@@ -63,6 +67,26 @@ final class DateParser
         $date = $this->parseDay($text);
 
         return $date === null ? null : new GedcomDate($precision, ...$date, isJulian: $isJulian);
+    }
+
+    /**
+     * Reads "1951/1952" or "8 MAR 1137/1138".
+     *
+     * @param string $dayAndMonth May be empty
+     */
+    private function parseTwoYears(string $dayAndMonth, int $year, int $yearTwo, bool $isJulian): ?GedcomDate
+    {
+        $first = $this->parseDay($dayAndMonth . $year);
+        $second = $this->parseDay($dayAndMonth . $yearTwo);
+        if ($first === null || $second === null || $yearTwo <= $year) {
+            return null;
+        }
+        if ($first[1] >= 1 && $first[1] <= 3 && $yearTwo === $year + 1) {
+            // In former times, the year often began in March. As for "1731/32", the first way to count is used.
+            return new GedcomDate(DatePrecision::Exactly, ...$first, isJulian: $isJulian);
+        }
+
+        return new GedcomDate(DatePrecision::Between, ...$first, ...$second, isJulian: $isJulian);
     }
 
     /**

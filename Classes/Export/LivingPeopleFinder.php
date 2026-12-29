@@ -54,7 +54,7 @@ final class LivingPeopleFinder
             }
         }
 
-        return trim((string)$person['death_reason']) !== '';
+        return (int)($person['deceased'] ?? 0) === 1 || trim((string)$person['death_reason']) !== '';
     }
 
     /**

@@ -597,6 +597,9 @@
 			<trans-unit id="merge.field.denomination" resname="merge.field.denomination">
 				<source>Denomination</source>
 			</trans-unit>
+			<trans-unit id="merge.field.deceased" resname="merge.field.deceased">
+				<source>Deceased, year unknown</source>
+			</trans-unit>
 			<trans-unit id="merge.field.death_reason" resname="merge.field.death_reason">
 				<source>Cause of death</source>
 			</trans-unit>

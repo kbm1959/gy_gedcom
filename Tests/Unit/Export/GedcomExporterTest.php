@@ -363,6 +363,22 @@ final class GedcomExporterTest extends TestCase
         }
     }
 
+    public function testDeceasedWithoutYear(): void
+    {
+        $tree = new FamilyTree([
+            1 => $this->person(1, ['birth_year' => 2000, 'deceased' => 1, 'address_in_use' => 1]),
+            2 => $this->person(2, ['birth_year' => 2000, 'deceased' => 1, 'death_day' => 5, 'death_month' => 6, 'death_reason' => 'Fieber']),
+            3 => $this->person(3, ['birth_year' => 1900, 'deceased' => 1, 'death_year' => 1950]),
+        ]);
+
+        self::assertSame([], (new LivingPeopleFinder())->find($tree, 110, 2026));
+        $this->assertLines("1 DEAT Y\n1 ", $this->export($tree, new ExportOptions(withContacts: true))->content);
+        $plan = $this->exportAndRead($tree);
+        self::assertSame([1, 1, 0], array_map(static fn ($person): int => $person->fields['deceased'] ?? 0, array_values($plan->people)));
+        self::assertSame([5, 'Fieber'], [$plan->people['I2']->fields['death_day'], $plan->people['I2']->fields['death_reason']]);
+        self::assertSame(['', ''], [$plan->people['I1']->fields['comment'] ?? '', $plan->people['I2']->fields['comment'] ?? '']);
+    }
+
     public function testChangedDateOfAnotherProgramWins(): void
     {
         $plan = TestEnvironment::plan(TestEnvironment::parseRecords("0 @I1@ INDI\n1 SEX M\n2 _SEX X\n1 BIRT\n2 DATE 1860\n3 _DATE 3 0.0.1850 0.0.0"));

@@ -43,6 +43,7 @@ How the data is written:
 | Long form, short form and comment of names, titles, name additions, denominations and professions | records `_TERM` with `TYPE`, `NAME`, `_LONG`, `_SHORT` and `NOTE`, only if there is something to tell |
 | "between" or "timespan" without a second date | `ABT` or `FROM` |
 | Date that `DATE` can not express exactly, for example without a year | additionally `_DATE` with precision, first and second date |
+| Deceased, year unknown | `DEAT Y` |
 | Gender "diverse" | `SEX X` in version 5.5.5, `SEX U` with `_SEX X` in version 5.5.1 |
 | Marriage name | second `NAME` with `TYPE married`; `_FAMILY` names the family if there are several marriages |
 | Order of the partners, if it is not the order of the weddings | `_SORT` below `FAMS` |
@@ -93,6 +94,10 @@ The import saves the complete file or nothing.
   other places in these countries. Codes like "CA" or "DE" could also mean Canada or Germany.
 - Regions of the USA, Canada, Germany, Austria and Switzerland are recognized without the name of the country.
 - "England", "Scotland", "Wales" and "Northern Ireland" become the country United Kingdom, the name is kept in the comment of the place.
+- "1951/1952" becomes "between 1951 and 1952". With a day or month from January to March, it is the old way to count the
+  beginning of the year; then the first year is used.
+- "DIV N" and "MARR N" mean that the couple is not divorced or not married.
+- A cremation fills the fields of the burial if the file contains no burial. The comment tells that it was a cremation.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
 - Names, places and sources that already exist in the data folder are used again.

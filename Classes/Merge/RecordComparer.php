@@ -92,6 +92,9 @@ final class RecordComparer
         foreach (self::EVENTS as $event) {
             $this->compareEvent($id, $event, $draft, $person);
         }
+        if (($draft->fields['deceased'] ?? 0) === 1 && (int)($person['deceased'] ?? 0) === 0 && (int)$person['death_year'] === 0) {
+            $this->addChange($id, 'deceased', ChangeKind::Addition, '', 'Y');
+        }
 
         $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
         $this->comparePlace($id, 'city', $draft, $person);

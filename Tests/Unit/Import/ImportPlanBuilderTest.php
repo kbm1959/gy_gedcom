@@ -71,11 +71,12 @@ final class ImportPlanBuilderTest extends TestCase
             $plan->places[$person->getKey('birth_location')]->fields
         );
         self::assertSame(
-            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)\nEmigration: 1880, New York (GEDCOM: EMIG)\nDeath: Y (GEDCOM: DEAT)",
+            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)\nEmigration: 1880, New York (GEDCOM: EMIG)",
             $person->fields['comment']
         );
+        self::assertSame(1, $person->fields['deceased']);
         self::assertSame('AUTH: Pfarrer (GEDCOM: AUTH)', $plan->sources['S1']->fields['s_comment']);
-        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG', 'INDI.DEAT'], array_column($plan->withoutField, 'path'));
+        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG'], array_column($plan->withoutField, 'path'));
     }
 
     public function testNicknames(): void
@@ -314,6 +315,40 @@ final class ImportPlanBuilderTest extends TestCase
 
         self::assertSame(['London|0|74|0'], array_keys($plan->places));
         self::assertSame('England', $plan->places['London|0|74|0']->fields['lo_comment']);
+    }
+
+    #[DataProvider('deniedEvents')]
+    public function testDeniedEventsDidNotTakePlace(string $events, int $married, int $divorced): void
+    {
+        $marriage = $this->plan("0 @1@ INDI\n1 SEX M\n0 @2@ INDI\n1 SEX F\n0 @3@ FAM\n1 HUSB @1@\n1 WIFE @2@\n" . $events)->marriages[0];
+
+        self::assertSame([$married, $divorced], [$marriage->fields['married'], $marriage->fields['divorced']]);
+        self::assertSame('', $marriage->fields['m_comment'] ?? '');
+    }
+
+    /**
+     * @return iterable<string, array{string, int, int}>
+     */
+    public static function deniedEvents(): iterable
+    {
+        yield 'not divorced' => ["1 DIV N\n1 MARR\n2 DATE 1900", 1, 0];
+        yield 'not divorced, wedding unknown' => ['1 DIV N', 0, 0];
+        yield 'not married' => ['1 MARR N', 0, 0];
+        yield 'divorced' => ['1 DIV Y', 1, 1];
+    }
+
+    public function testCremationFillsMissingBurial(): void
+    {
+        $cremation = "1 CREM\n2 DATE 1970\n2 PLAC Trier\n2 AGE 80y";
+        $person = $this->plan("0 @1@ INDI\n" . $cremation)->people['1'];
+        self::assertSame(1970, $person->fields['burial_year']);
+        self::assertSame('Trier|0|0|0', $person->getKey('burial_location'));
+        self::assertStringContainsString('CREM (GEDCOM: CREM)', $person->fields['comment']);
+        self::assertStringContainsString('80y (GEDCOM: CREM.AGE)', $person->fields['comment']);
+
+        $person = $this->plan("0 @1@ INDI\n1 BURI\n2 DATE 1971\n" . $cremation)->people['1'];
+        self::assertSame(1971, $person->fields['burial_year']);
+        self::assertStringContainsString('CREM: 1970, Trier, 80y (GEDCOM: CREM)', $person->fields['comment']);
     }
 
     public function testStateOfMarriageAndCauseAtBirth(): void

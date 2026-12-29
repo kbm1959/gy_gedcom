@@ -238,11 +238,22 @@ final class ImportPlanBuilder
 
         $this->addEvent($draft, 'birth', $person->first('BIRT'));
         $this->addEvent($draft, 'baptism', $person->all('CHR', 'BAPM')[0] ?? null);
-        $this->addEvent($draft, 'burial', $person->first('BURI'));
+        $burial = $person->first('BURI');
+        $cremation = $person->first('CREM');
+        if ($burial === null && $cremation !== null && $cremation->all('DATE', 'PLAC') !== []) {
+            $burial = $cremation;
+            // The fields of the burial do not tell the difference.
+            $draft->addText('comment', (($this->getLabel)('CREM') ?: 'CREM') . ' (GEDCOM: CREM)');
+        }
+        $this->addEvent($draft, 'burial', $burial);
         $death = $person->first('DEAT');
         $this->addEvent($draft, 'death', $death);
         if ($death !== null) {
             $draft->fields['death_reason'] = $this->take($death, 'CAUS');
+            if (strtoupper(trim($death->value)) === 'Y' && ($draft->fields['death_year'] ?? 0) === 0) {
+                $this->use($death);
+                $draft->fields['deceased'] = 1;
+            }
             $birth = $person->first('BIRT');
             if ($birth !== null && $draft->fields['death_reason'] === '') {
                 // Some programs offer this field for every event, but only a death has a cause.
@@ -915,7 +926,16 @@ final class ImportPlanBuilder
         $marriage->refer('spouse', 'person', $couple['mother']);
         $wedding = $family->first('MARR');
         $divorce = $family->first('DIV');
-        $marriage->fields['married'] = $wedding !== null || $divorce !== null ? 1 : 0;
+        $isNotMarried = $wedding !== null && $this->isDenied($wedding);
+        if ($isNotMarried) {
+            $this->use($wedding);
+            $wedding = null;
+        }
+        if ($divorce !== null && $this->isDenied($divorce)) {
+            $this->use($divorce);
+            $divorce = null;
+        }
+        $marriage->fields['married'] = !$isNotMarried && ($wedding !== null || $divorce !== null) ? 1 : 0;
         if ($wedding === null && $status === 'NOT MARRIED') {
             $marriage->fields['married'] = 0;
             $this->take($family, '_STAT');
@@ -954,6 +974,14 @@ final class ImportPlanBuilder
         }
         $this->addNotes($marriage, 'm_comment', $family);
         $this->addRest($marriage, 'm_comment', $family);
+    }
+
+    /**
+     * Some programs write "DIV N" for couples who are not divorced, although the standard does not allow it.
+     */
+    private function isDenied(GedcomNode $event): bool
+    {
+        return $event->children === [] && in_array(strtoupper(trim($event->value)), ['N', 'NO'], true);
     }
 
     /**

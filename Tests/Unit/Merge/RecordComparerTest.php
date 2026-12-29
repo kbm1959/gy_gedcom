@@ -56,6 +56,14 @@ final class RecordComparerTest extends TestCase
         ], $result['changes']);
     }
 
+    public function testDeceasedIsOnlyAddedWithoutYear(): void
+    {
+        // The year of death of the person is already known.
+        self::assertSame([], $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n1 DEAT Y")['changes']);
+        $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n0 @B@ INDI\n1 NAME Peter /Selmer/\n1 DEAT Y";
+        self::assertSame(['deceased addition:  > Y'], $this->compare($file, [], ['B' => 2])['otherChanges']);
+    }
+
     public function testMissingAndEqualDataIsNoChange(): void
     {
         self::assertSame([], $this->compare("0 @A@ INDI\n1 NAME ANNA /EISEN/\n1 DEAT\n2 DATE ABT 1900\n1 OCCU Koechin")['changes']);
