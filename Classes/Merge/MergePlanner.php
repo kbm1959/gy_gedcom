@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\EventTypes;
@@ -38,7 +39,7 @@ final class MergePlanner
             }
         }
 
-        $updates = $refused = $newEvents = $newNames = [];
+        $updates = $refused = $newEvents = $newNames = $newSourceDetails = [];
         foreach ($comparison->changes as $id => $changes) {
             foreach ($changes as $change) {
                 if ($change->field === 'partner') {
@@ -52,6 +53,10 @@ final class MergePlanner
                 } elseif ($change->field === 'newName') {
                     if ($change->isTaken) {
                         $newNames[] = $change;
+                    }
+                } elseif ($change->isSourceDetail()) {
+                    if ($change->isTaken && $this->hasSource($change, $changes)) {
+                        $newSourceDetails[] = $change;
                     }
                 } elseif ($change->isTaken && $change->photo !== null) {
                     $additions->photos[$id][] = $change->photo;
@@ -70,6 +75,7 @@ final class MergePlanner
         }
         $this->addEvents($additions, $tree, $newEvents);
         $this->addFurtherNames($additions, $tree, $newNames);
+        $this->addSourceDetails($additions, $tree, $newSourceDetails);
         $this->addUsedRecords($plan, $additions, $updates);
         foreach ($additions->photos as $photos) {
             $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
@@ -110,6 +116,44 @@ final class MergePlanner
     }
 
     /**
+     * Returns whether the list of sources of the record will contain the source. The user may have refused it.
+     *
+     * @param list<Change> $changes All changes for the same person
+     */
+    private function hasSource(Change $change, array $changes): bool
+    {
+        $list = SourceDetails::LISTS[$change->table][(string)($change->draft->fields['fact'] ?? '')] ?? '';
+        if ($change->source > 0 || $list === '') {
+            return true;
+        }
+        foreach ($changes as $other) {
+            if ($other->table === $change->table && $other->uid === $change->uid && $other->field === $list) {
+                return $other->isTaken;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Adds source details to records of the family tree.
+     *
+     * @param list<Change> $changes
+     */
+    private function addSourceDetails(ImportPlan $additions, FamilyTree $tree, array $changes): void
+    {
+        foreach ($changes as $change) {
+            $additions->sourceDetails[] = [
+                'table' => $change->table,
+                'uid' => $change->uid,
+                'owner' => $tree->findOwner($change->table, $change->uid),
+                'draft' => $change->draft ?? throw new \LogicException('No source details', 1798560006),
+                'source' => $change->source,
+            ];
+        }
+    }
+
+    /**
      * Adds names, places and sources, but only those that will be used.
      *
      * @param list<Change> $updates
@@ -119,8 +163,13 @@ final class MergePlanner
         $references = [];
         foreach ([...$additions->people, ...$additions->marriages, ...array_column($additions->events, 'draft'), ...array_column($additions->furtherNames, 'draft')] as $draft) {
             foreach ([$draft, ...$draft->events, ...$draft->furtherNames] as $record) {
-                array_push($references, ...array_values($record->references));
+                foreach ([$record, ...$record->sourceDetails] as $recordOrDetail) {
+                    array_push($references, ...array_values($recordOrDetail->references));
+                }
             }
+        }
+        foreach ($additions->sourceDetails as ['draft' => $draft, 'source' => $source]) {
+            array_push($references, ...($source > 0 ? [] : array_values($draft->references)));
         }
         foreach ($updates as $change) {
             $reference = $change->draft?->references[$change->field] ?? null;

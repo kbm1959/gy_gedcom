@@ -153,6 +153,48 @@ final class RecordComparerTest extends TestCase
         );
     }
 
+    /**
+     * The person has these details of the source "Book": at the baptism page 174/67 and a link, one without any at the name
+     * and one at the further name "Anna Hof".
+     *
+     * @param list<string> $expected
+     */
+    #[DataProvider('sourceDetails')]
+    public function testSourceDetails(string $lines, array $expected): void
+    {
+        $changes = $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n" . $lines)['changes'];
+
+        // The list of sources is not the subject of this test.
+        self::assertSame($expected, array_values(array_filter($changes, static fn (string $change): bool => !str_contains($change, '_source '))));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function sourceDetails(): iterable
+    {
+        yield 'same page' => ["1 CHR\n2 SOUR BOOK\n3 PAGE 174/67\n3 NOTE Known line.", []];
+        yield 'same link' => ["1 CHR\n2 SOUR Book\n3 _LINK https://example.org/1", []];
+        yield 'only the source' => ["1 CHR\n2 SOUR Book", []];
+        yield 'more about the same page' => [
+            "1 CHR\n2 SOUR Book\n3 PAGE 174/67\n3 DATA\n4 TEXT Quote\n3 _LINK https://example.org/2\n3 NOTE new",
+            ['quote addition:  > Quote', 'source_link addition:  > https://example.org/2', 'comment addition:  > new'],
+        ];
+        yield 'page for the link' => ["1 CHR\n2 SOUR Book\n3 PAGE 5\n3 _LINK https://example.org/1", ['page addition:  > 5']];
+        yield 'other page' => ["1 CHR\n2 SOUR Book\n3 PAGE 180\n3 _LINK https://example.org/3", ['detail_baptism addition:  > Book, 180, https://example.org/3']];
+        yield 'other source' => ["1 CHR\n2 SOUR List\n3 PAGE 174/67", ['detail_baptism addition:  > List, 174/67']];
+        yield 'two pages' => [
+            "1 CHR\n2 SOUR Book\n3 PAGE 2\n2 SOUR Book\n3 PAGE 174/67\n2 SOUR Book\n3 PAGE 3\n3 _LINK https://example.org/1",
+            ['detail_baptism addition:  > Book, 2', 'page addition:  > 3'],
+        ];
+        yield 'name' => ["2 SOUR Book\n3 PAGE 1", ['page addition:  > 1']];
+        yield 'other source of the name' => ["2 SOUR List\n3 PAGE 1", ['detail_name addition:  > List, 1']];
+        yield 'only another source of the name' => ["2 SOUR List", []];
+        yield 'birth' => ["1 BIRT\n2 SOUR Book\n3 PAGE 1", ['detail_birth addition:  > Book, 1']];
+        yield 'event' => ["1 EMIG\n2 DATE 1880\n2 SOUR Book\n3 PAGE 1", ['detail_event addition:  > Book, 1']];
+        yield 'further name' => ["1 NAME Anna /Hof/\n2 TYPE other\n2 SOUR Book\n3 PAGE 9\n3 DATA\n4 TEXT Other", ['quote difference: Text > Other']];
+    }
+
     public function testMarriages(): void
     {
         $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n1 SEX F\n0 @B@ INDI\n1 NAME Peter /Selmer/\n1 SEX M\n0 @F1@ FAM\n1 HUSB @B@\n1 WIFE @A@\n1 MARR\n2 DATE 1870";
@@ -201,7 +243,15 @@ final class RecordComparerTest extends TestCase
                 ['uid' => 30, 'name_type' => 'other', 'given_names' => 'Anna', 'surname' => 'Hof', 'name_source' => '6', 'comment' => 'Known line.'],
                 ['uid' => 31, 'name_type' => 'aka', 'given_names' => 'Annchen', 'surname' => '', 'name_source' => '', 'comment' => ''],
             ]],
-            nameTypes: TestEnvironment::nameTypes()
+            nameTypes: TestEnvironment::nameTypes(),
+            sourceDetails: [
+                'person' => [1 => [
+                    ['uid' => 40, 'fact' => 'baptism', 'source' => 6, 'page' => '174/67', 'quote' => '', 'source_link' => '', 'comment' => 'Known line.'],
+                    ['uid' => 41, 'fact' => 'baptism', 'source' => 6, 'page' => '', 'quote' => '', 'source_link' => 'https://example.org/1', 'comment' => ''],
+                    ['uid' => 42, 'fact' => 'name', 'source' => 6, 'page' => '', 'quote' => '', 'source_link' => '', 'comment' => ''],
+                ]],
+                'furthername' => [30 => [['uid' => 43, 'fact' => '', 'source' => 6, 'page' => '9', 'quote' => 'Text', 'source_link' => '', 'comment' => '']]],
+            ]
         );
         $certain = array_map(static fn (int $uid): PersonMatch => new PersonMatch('A', $uid, 20.0, [], []), ['A' => 1] + $matches);
         $comparer = new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()), new EventMatcher(new NameComparer(), new PersonDescriber(new DateFormatter())));

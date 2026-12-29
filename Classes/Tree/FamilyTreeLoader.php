@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Tree;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -45,7 +46,7 @@ final class FamilyTreeLoader
 
     /**
      * @param non-empty-list<int> $folders
-     * @param bool $withHidden Whether hidden people, marriages, relations, events, further names and photos are included
+     * @param bool $withHidden Whether hidden people, marriages, relations, events, further names, source details and photos are included
      */
     public function load(array $folders, bool $withHidden = false): FamilyTree
     {
@@ -53,6 +54,9 @@ final class FamilyTreeLoader
         $marriages = $this->loadBetweenPeople('marriage', 'self', 'spouse', $people, $withHidden);
         $names = array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS)));
         ['photos' => $photos, 'files' => $files] = $this->photoLoader->load($folders, $withHidden);
+
+        $events = $this->loadEvents($people, $marriages, $withHidden);
+        $furtherNames = $this->loadFurtherNames($people, $withHidden);
 
         return new FamilyTree(
             $people,
@@ -66,10 +70,16 @@ final class FamilyTreeLoader
             $photos,
             $files,
             $names,
-            $this->loadEvents($people, $marriages, $withHidden),
+            $events,
             $this->eventTypeLoader->load($folders[0]),
-            $this->loadFurtherNames($people, $withHidden),
-            $this->nameTypeLoader->load($folders[0])
+            $furtherNames,
+            $this->nameTypeLoader->load($folders[0]),
+            $this->loadSourceDetails([
+                'person' => $people,
+                'marriage' => $marriages,
+                'event' => array_column(array_merge(...array_map(static fn (array $eventsByOwner): array => array_merge(...$eventsByOwner), array_values($events))), null, 'uid'),
+                'furthername' => array_column(array_merge(...$furtherNames), null, 'uid'),
+            ], $withHidden)
         );
     }
 
@@ -160,6 +170,23 @@ final class FamilyTreeLoader
         }
 
         return $names;
+    }
+
+    /**
+     * @param array<string, array<int, mixed>> $owners Records that can have source details, by table and uid
+     * @return array<string, array<int, list<array<string, mixed>>>>
+     */
+    private function loadSourceDetails(array $owners, bool $withHidden): array
+    {
+        $details = [];
+        foreach ($this->loadSorted('sourcedetail', $withHidden) as $row) {
+            [$table, $uid] = SourceDetails::findRecord($row);
+            if (isset($owners[$table][$uid])) {
+                $details[$table][$uid][] = $row;
+            }
+        }
+
+        return $details;
     }
 
     /**

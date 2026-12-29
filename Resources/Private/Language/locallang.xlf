@@ -1008,6 +1008,57 @@
 			<trans-unit id="error.confirmDiscard" resname="error.confirmDiscard">
 				<source>Please confirm that the paused merge should be deleted.</source>
 			</trans-unit>
+			<trans-unit id="count.sourceDetails" resname="count.sourceDetails">
+				<source>Source details</source>
+			</trans-unit>
+			<trans-unit id="table.sourcedetail" resname="table.sourcedetail">
+				<source>Source details</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.newSourceDetails" resname="merge.plan.newSourceDetails">
+				<source>source details are added to records of the family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedSourceDetails" resname="merge.plan.changedSourceDetails">
+				<source>source details of the family tree are changed</source>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_name_source" resname="merge.field.birth_name_source">
+				<source>Source of the name at birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_name" resname="merge.field.detail_name">
+				<source>Source details of the name at birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_birth" resname="merge.field.detail_birth">
+				<source>Source details of the birth</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_baptism" resname="merge.field.detail_baptism">
+				<source>Source details of the baptism</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_death" resname="merge.field.detail_death">
+				<source>Source details of the death</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_burial" resname="merge.field.detail_burial">
+				<source>Source details of the burial</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_marriage" resname="merge.field.detail_marriage">
+				<source>Source details of the marriage</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_divorce" resname="merge.field.detail_divorce">
+				<source>Source details of the divorce</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_event" resname="merge.field.detail_event">
+				<source>Source details of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_furthername" resname="merge.field.detail_furthername">
+				<source>Source details of the further name</source>
+			</trans-unit>
+			<trans-unit id="merge.field.page" resname="merge.field.page">
+				<source>Page or number in the source</source>
+			</trans-unit>
+			<trans-unit id="merge.field.quote" resname="merge.field.quote">
+				<source>Quote from the source</source>
+			</trans-unit>
+			<trans-unit id="merge.field.source_link" resname="merge.field.source_link">
+				<source>Link to the entry in the source</source>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>

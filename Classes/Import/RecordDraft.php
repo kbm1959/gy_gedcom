@@ -24,6 +24,9 @@ final class RecordDraft
     /** @var list<RecordDraft> Further names of the person in their order */
     public array $furtherNames = [];
 
+    /** @var list<RecordDraft> Source details in their order */
+    public array $sourceDetails = [];
+
     public function refer(string $field, string $table, string $key): void
     {
         $this->references[$field] ??= ['table' => $table, 'keys' => []];
@@ -43,5 +46,18 @@ final class RecordDraft
             $current = (string)($this->fields[$field] ?? '');
             $this->fields[$field] = $current === '' ? $text : $current . $separator . $text;
         }
+    }
+
+    /**
+     * Returns the number of source details, including those of events and further names.
+     */
+    public function countSourceDetails(): int
+    {
+        $count = count($this->sourceDetails);
+        foreach ([...$this->events, ...$this->furtherNames] as $record) {
+            $count += count($record->sourceDetails);
+        }
+
+        return $count;
     }
 }

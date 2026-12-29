@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportWriter;
@@ -96,6 +97,7 @@ final class RecordComparer
         if ($fileGender !== 'u' && $fileGender !== $treeGender) {
             $this->addChange($id, 'gender', in_array($treeGender, ['', 'u'], true) ? ChangeKind::Addition : ChangeKind::Difference, $treeGender, $fileGender);
         }
+        $this->compareSources($id, SourceDetails::LISTS['person'][SourceDetails::NAME], $draft, $person, '');
         foreach (self::EVENTS as $event) {
             $this->compareEvent($id, $event, $draft, $person);
         }
@@ -212,7 +214,7 @@ final class RecordComparer
         foreach ($draft->references[$field]['keys'] ?? [] as $key) {
             $titles[$key] = (string)$this->plan->sources[$key]->fields['source'];
         }
-        foreach (FamilyTree::getUids($row[$field]) as $uid) {
+        foreach (FamilyTree::getUids($row[$field] ?? '') as $uid) {
             $treeTitles[$uid] = (string)($this->tree->sources[$uid]['source'] ?? '');
         }
         $this->compareItems($id, $field, $titles, array_values($treeTitles), $detail);
@@ -224,6 +226,124 @@ final class RecordComparer
                 }
             }
         }
+        $this->compareSourceDetails($id, (string)array_search($field, SourceDetails::LISTS[$this->table], true), $draft, $treeTitles, $detail);
+    }
+
+    /**
+     * Compares for example the page of a source. Source details are the same if nothing contradicts: the source has the same
+     * name, and page and link are the same or missing.
+     *
+     * @param string $fact See {@see SourceDetails}
+     * @param array<int, string> $treeTitles Titles of the sources in the list of sources by uid
+     */
+    private function compareSourceDetails(int|string $id, string $fact, RecordDraft $draft, array $treeTitles, string $detail): void
+    {
+        $rows = $this->tree->getSourceDetails($this->table, $this->uid, $fact);
+        foreach ($rows as $row) {
+            $treeTitles[(int)$row['source']] ??= (string)($this->tree->sources[(int)$row['source']]['source'] ?? '');
+        }
+        $treeTitles = array_filter(array_map($this->nameComparer->normalize(...), $treeTitles), static fn (string $title): bool => $title !== '');
+        // Source details with the same page come first, because others may only seem to be the same.
+        $same = [];
+        foreach ([true, false] as $isExact) {
+            foreach ($draft->sourceDetails as $index => $sourceDetail) {
+                if (isset($same[$index]) || ($sourceDetail->fields['fact'] ?? '') !== $fact) {
+                    continue;
+                }
+                $title = $this->nameComparer->normalize($this->getSourceTitle($sourceDetail));
+                foreach ($rows as $number => $row) {
+                    if (($treeTitles[(int)$row['source']] ?? null) === $title && $this->isSameSourceDetail($sourceDetail->fields, $row, $isExact)) {
+                        $same[$index] = $row;
+                        unset($rows[$number]);
+                        break;
+                    }
+                }
+            }
+        }
+
+        [$table, $uid, $ownDraft] = [$this->table, $this->uid, $this->draft];
+        foreach ($draft->sourceDetails as $index => $sourceDetail) {
+            if (($sourceDetail->fields['fact'] ?? '') !== $fact) {
+                continue;
+            }
+            $key = $sourceDetail->getKey('source');
+            $row = $same[$index] ?? null;
+            $source = $row === null
+                ? (int)array_search($this->nameComparer->normalize($this->getSourceTitle($sourceDetail)), $treeTitles, true)
+                : (int)$row['source'];
+            if ($source > 0) {
+                $this->sources[$source] ??= ['id' => $id, 'key' => $key];
+            }
+            if ($row === null) {
+                $prefix = ['marriage' => 'm', 'event' => 'e', 'furthername' => 'f'][$table] ?? '';
+                $this->changes[$id][] = new Change(
+                    ($prefix === '' ? '' : $prefix . $uid . '-') . 'd' . $index,
+                    Change::SOURCE_DETAIL . ($fact ?: $table),
+                    ChangeKind::Addition,
+                    '',
+                    $this->describeSourceDetail($this->getSourceTitle($sourceDetail), $sourceDetail->fields),
+                    $detail,
+                    $table,
+                    $uid,
+                    $sourceDetail,
+                    source: $source
+                );
+                continue;
+            }
+            [$this->table, $this->uid, $this->draft] = ['sourcedetail', (int)$row['uid'], $sourceDetail];
+            $title = $this->describeSourceDetail((string)$this->tree->sources[$source]['source'], ['page' => $row['page']]);
+            $description = implode(', ', array_filter([$title, $detail], static fn (string $part): bool => $part !== ''));
+            foreach (['page', 'quote'] as $field) {
+                $this->compareText($id, $field, (string)($sourceDetail->fields[$field] ?? ''), (string)$row[$field], $description);
+            }
+            $link = (string)($sourceDetail->fields['source_link'] ?? '');
+            $treeLink = trim((string)$row['source_link']);
+            if ($link !== '' && $link !== $treeLink) {
+                $this->addChange($id, 'source_link', $treeLink === '' ? ChangeKind::Addition : ChangeKind::Difference, $treeLink, $link, $description);
+            }
+            $this->compareLines($id, 'comment', (string)($sourceDetail->fields['comment'] ?? ''), (string)$row['comment'], $description);
+            [$this->table, $this->uid, $this->draft] = [$table, $uid, $ownDraft];
+        }
+    }
+
+    /**
+     * @param array<string, int|string> $fields
+     * @param array<string, mixed> $row
+     * @param bool $isExact Whether page or link have to be the same, otherwise they may also be missing
+     */
+    private function isSameSourceDetail(array $fields, array $row, bool $isExact): bool
+    {
+        $agreements = $contradictions = 0;
+        foreach (['page', 'source_link', 'quote'] as $field) {
+            $texts = [trim((string)($fields[$field] ?? '')), trim((string)$row[$field])];
+            if ($field !== 'source_link') {
+                $texts = array_map($this->nameComparer->normalize(...), $texts);
+            }
+            if (!in_array('', $texts, true)) {
+                $agreements += $field !== 'quote' && $texts[0] === $texts[1] ? 1 : 0;
+                $contradictions += $texts[0] === $texts[1] ? 0 : 1;
+            }
+            if ($isExact && $field === 'page' && $agreements === 1) {
+                return true;
+            }
+        }
+
+        return $contradictions === 0 && ($agreements > 0 || !$isExact);
+    }
+
+    private function getSourceTitle(RecordDraft $sourceDetail): string
+    {
+        return (string)$this->plan->sources[$sourceDetail->getKey('source')]->fields['source'];
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function describeSourceDetail(string $source, array $fields): string
+    {
+        $parts = array_map(static fn (string $field): string => trim((string)($fields[$field] ?? '')), ['page', 'quote', 'source_link', 'comment']);
+
+        return implode(', ', array_filter([trim($source), ...$parts], static fn (string $part): bool => $part !== ''));
     }
 
     /**
@@ -588,7 +708,7 @@ final class RecordComparer
      */
     private function addChange(int|string $id, string $field, ChangeKind $kind, string $treeValue, string $fileValue, string $detail = '', array $items = [], string $text = ''): void
     {
-        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-', 'furthername' => 'f' . $this->uid . '-', 'source' => 's' . $this->uid . '-'][$this->table] ?? '') . $field;
+        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-', 'furthername' => 'f' . $this->uid . '-', 'sourcedetail' => 'd' . $this->uid . '-', 'source' => 's' . $this->uid . '-'][$this->table] ?? '') . $field;
         $this->changes[$id][] = new Change($key, $field, $kind, $treeValue, $fileValue, $detail, $this->table, $this->uid, $this->draft, $items, $text);
     }
 }

@@ -46,7 +46,7 @@ How the data is written:
 | Deceased, year unknown | `DEAT Y` |
 | Gender "diverse" | `SEX X` in version 5.5.5, `SEX U` with `_SEX X` in version 5.5.1 |
 | Marriage name | second `NAME` with `TYPE married`; `_FAMILY` names the family if there are several marriages |
-| Further names | `NAME` with `TYPE` (the value of the type in `tx_genealogy.nameTypes`, see the README of `genealogy`), `GIVN`, `SURN`, `SOUR` and `NOTE`; `_TYPE` contains the key of the type. Source and comment are left out for living people, if only their name is exported. |
+| Further names | `NAME` with `TYPE` (the value of the type in `tx_genealogy.nameTypes`, see the README of `genealogy`), `GIVN`, `SURN`, `SOUR` and `NOTE`; `_TYPE` contains the key of the type. Source, source details and comment are left out for living people, if only their name is exported. |
 | Order of the partners, if it is not the order of the weddings | `_SORT` below `FAMS` |
 | Parents without a marriage record | `FAM` with `_STAT UNKNOWN` |
 | Couple that is not married | `FAM` with `_STAT NOT MARRIED` and without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
@@ -65,6 +65,8 @@ How the data is written:
 | Author and publication of a source | `AUTH` and `PUBL` |
 | Archive and call number of a source | `REPO` record with `NAME`, and `CALN` below the link to it. If only the call number is known, the name is `[no name]`. |
 | Link of a source | `_LINK`, and for other programs also the last line of `NOTE` |
+| Source details (page, quote, link and comment for one use of a source) | below `SOUR` of the date, event or name: `PAGE`, `TEXT` below `DATA`, `_LINK` and `NOTE` (with the link for other programs). Several details of the same source become several `SOUR`. |
+| Source of the name at birth | `SOUR` below the first `NAME`. It is left out for living people, if only their name is exported. |
 | Phone, mobile | `PHON`, with `_TYPE phone` or `mobile` |
 | "Address in use" without an address | `_INUSE Y` |
 | Uid of a person | `REFN` with `TYPE GY_GEDCOM`, for example `GY8402be01-10`. The first part stands for the family tree and tells nothing about it. It only serves to recognize the person when the file comes back. |
@@ -89,7 +91,8 @@ Not exported: hidden records, sources, places and names that nobody uses.
    folder for the people and the folder "Data" below it. Everybody else needs an existing folder without people.
 
 The import saves the complete file or nothing. After an update of `genealogy`, run "Analyze Database Structure" first: without the tables for
-events and further names, files with such data can not be imported and no import can be undone. The same is true for the new fields of a source.
+events and further names, files with such data can not be imported and no import can be undone. The same is true for the
+new fields of a source, the table for source details and the source of the name at birth.
 
 - Versions 5.5, 5.5.1 and 5.5.5, up to 10 MB (about 28,000 people)
 - Character sets UTF-8, UTF-16, ANSEL, ANSI (Windows), DOS and Macintosh. If the file names a wrong character set, the
@@ -117,6 +120,9 @@ events and further names, files with such data can not be imported and no import
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
 - Names, places and sources that already exist in the data folder are used again. A source is only used again if the file does not
   contain another author, publication, archive or call number.
+- Page or number, quote, link and note below the link to a source become source details, also at events and names. A link to a source without them only
+  fills the list of sources.
+- Quotes like "Record for John Kennedy" that Ancestry adds to every source are ignored. The quality of a source (`QUAY`) goes to the comment.
 - Names of archives that tell nothing, like "Source repository" or "[no name]", are ignored. The address of an archive goes to the
   comment of the source.
 - The uploaded file is kept in `var/gy_gedcom` until it is imported, at most one day.
@@ -200,6 +206,9 @@ listed. Other further names are new and ticked. Further surnames also help to re
 
 If a person already has the source, its author, publication, archive and call number are compared, too. Missing values are ticked, different
 ones are not. The source is only listed at the first person who has it, but the change is valid for everybody.
+
+Source details are recognized if the source is the same and page, link or quote agree. Then only missing and different values are listed. Other
+source details are new and ticked. If you do not take over a new source, its details are left out, too.
 
 ### Photos
 

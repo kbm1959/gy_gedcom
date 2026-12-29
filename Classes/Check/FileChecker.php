@@ -63,6 +63,7 @@ final class FileChecker
                 'events' => array_sum(array_map(static fn (RecordDraft $draft): int => count($draft->events), [...array_values($plan->people), ...$plan->marriages])),
                 'places' => count($plan->places),
                 'sources' => count($document->getRecords('SOUR')),
+                'sourceDetails' => $this->countSourceDetails($plan),
                 'notes' => count($document->getRecords('NOTE')),
                 'media' => count($plan->media),
             ],
@@ -70,6 +71,18 @@ final class FileChecker
             $this->sortWithoutField($plan),
             array_map(fn (GedcomNode $person): array => $this->describe($document, $person), array_slice($people, 0, self::MAX_PEOPLE))
         );
+    }
+
+    private function countSourceDetails(ImportPlan $plan): int
+    {
+        $count = 0;
+        foreach ([...array_values($plan->people), ...$plan->marriages] as $draft) {
+            foreach ([$draft, ...$draft->events, ...$draft->furtherNames] as $record) {
+                $count += count($record->sourceDetails);
+            }
+        }
+
+        return $count;
     }
 
     private function checkReferences(GedcomDocument $document, GedcomNode $parent): void

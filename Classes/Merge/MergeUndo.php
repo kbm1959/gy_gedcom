@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Import\PersonLabel;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
@@ -30,14 +31,15 @@ final class MergeUndo
      * Returns the fields that can not be restored.
      *
      * @param list<Update> $updates
+     * @param list<int> $newSourceDetails Uids of the source details created by the merge
      * @return list<array{label:string, field:string}>
      */
-    public function findKept(array $updates): array
+    public function findKept(array $updates, array $newSourceDetails): array
     {
         $kept = [];
         foreach ($updates as $update) {
             $row = $this->fetch($update['table'], $update['uid']);
-            foreach ($row === null ? [] : $this->findOldValues($row, $update['values']) as $index => $old) {
+            foreach ($row === null ? [] : $this->findOldValues($update['table'], $row, $update['values'], $newSourceDetails) as $index => $old) {
                 if ($old === null) {
                     $value = $update['values'][$index];
                     $kept[] = ['label' => $update['label'] ?: $value['detail'], 'field' => $value['field']];
@@ -69,7 +71,7 @@ final class MergeUndo
             $connection = $this->getConnection();
             $columns = [];
             $isComplete = true;
-            foreach ($this->findOldValues($row, $update['values']) as $old) {
+            foreach ($this->findOldValues($update['table'], $row, $update['values']) as $old) {
                 $columns = [...$columns, ...$old ?? []];
                 $isComplete = $isComplete && $old !== null;
             }
@@ -86,8 +88,13 @@ final class MergeUndo
                 $columns[$field] = match ($field) {
                     'events' => $this->count('event', $update['table'], $update['uid']),
                     'further_names' => $this->count('furthername', $update['table'], $update['uid']),
+                    SourceDetails::FIELD => $this->count('sourcedetail', $update['table'], $update['uid']),
                     default => max(0, (int)$row[$field] - $count),
                 };
+            }
+            if (isset($update['counters']['events']) || isset($update['counters']['further_names'])) {
+                // Somebody may have added details for the sources of these records, which are deleted, too.
+                $columns[SourceDetails::FIELD] = $this->count('sourcedetail', $update['table'], $update['uid']);
             }
             // Merges of older versions have no photos.
             foreach (array_count_values($this->deletePhotos($update['photos'] ?? [])) as $field => $count) {
@@ -105,7 +112,7 @@ final class MergeUndo
     }
 
     /**
-     * @param string $owner "person" or "marriage"
+     * @param string $owner Table of the record the counted records belong to
      */
     private function count(string $table, string $owner, int $uid): int
     {
@@ -131,11 +138,17 @@ final class MergeUndo
     /**
      * @param array<string, mixed> $row
      * @param list<Value> $values
+     * @param list<int> $ignoredDetails Uids of source details that will be deleted
      * @return list<array<string, mixed>|null> The old content for each value, null if the field was changed since then
      */
-    private function findOldValues(array $row, array $values): array
+    private function findOldValues(string $table, array $row, array $values, array $ignoredDetails = []): array
     {
         $oldValues = array_map(fn (array $value): ?array => $this->findOldValue($row, $value), $values);
+        foreach ($values as $index => $value) {
+            if ($this->isSourceNeeded($table, (int)$row['uid'], $value, $ignoredDetails)) {
+                $oldValues[$index] = null;
+            }
+        }
         $kept = array_column(array_intersect_key($values, array_filter($oldValues, is_null(...))), 'field');
         foreach ($values as $index => $value) {
             $event = self::FLAGS[$value['field']] ?? '';
@@ -145,6 +158,24 @@ final class MergeUndo
         }
 
         return $oldValues;
+    }
+
+    /**
+     * Returns whether somebody added details for a source after the merge has added it to the list of sources.
+     *
+     * @param Value $value
+     * @param list<int> $ignoredDetails
+     */
+    private function isSourceNeeded(string $table, int $uid, array $value, array $ignoredDetails): bool
+    {
+        $fact = array_search($value['field'], SourceDetails::LISTS[$table] ?? [], true);
+        if ($fact === false) {
+            return false;
+        }
+        $added = array_diff(FamilyTree::getUids($value['new'][$value['field']] ?? ''), FamilyTree::getUids($value['old'][$value['field']] ?? ''));
+        $rows = $this->getConnection()->select(['uid', 'source'], self::PREFIX . 'sourcedetail', [$table => $uid, 'fact' => $fact, 'deleted' => 0])->fetchAllKeyValue();
+
+        return array_intersect(array_diff_key($rows, array_flip($ignoredDetails)), $added) !== [];
     }
 
     /**

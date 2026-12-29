@@ -28,6 +28,7 @@ final class FamilyTree
      * @param array<string, array<int, NameDetails>> $nameDetails Long and short form and comment of the names, by table and uid
      * @param array<string, array<int, list<Row>>> $events Events in their order, by EventTypes::PERSON or COUPLE and the uid of the person or marriage
      * @param array<int, list<Row>> $furtherNames Further names in their order by person
+     * @param array<string, array<int, list<Row>>> $sourceDetails Source details in their order, by table and uid of the record they belong to
      */
     public function __construct(
         public readonly array $people,
@@ -44,7 +45,8 @@ final class FamilyTree
         public readonly array $events = [],
         public readonly EventTypes $eventTypes = new EventTypes(),
         public readonly array $furtherNames = [],
-        public readonly NameTypes $nameTypes = new NameTypes()
+        public readonly NameTypes $nameTypes = new NameTypes(),
+        public readonly array $sourceDetails = []
     ) {
     }
 
@@ -63,6 +65,42 @@ final class FamilyTree
     public static function getUid(mixed $value): int
     {
         return self::getUids($value)[0] ?? 0;
+    }
+
+    /**
+     * Returns the source details of a record.
+     *
+     * @param string $table "person", "marriage", "event" or "furthername"
+     * @param string $fact For example "birth", empty for events and further names
+     * @return list<Row>
+     */
+    public function getSourceDetails(string $table, int $uid, string $fact): array
+    {
+        return array_values(array_filter($this->sourceDetails[$table][$uid] ?? [], static fn (array $row): bool => (string)$row['fact'] === $fact));
+    }
+
+    /**
+     * Returns the person or marriage a record belongs to.
+     *
+     * @param string $table "person", "marriage", "event" or "furthername"
+     * @return array{string, int} Table and uid
+     */
+    public function findOwner(string $table, int $uid): array
+    {
+        $candidates = match ($table) {
+            'event' => $this->events,
+            'furthername' => ['person' => $this->furtherNames],
+            default => [],
+        };
+        foreach ($candidates as $owner => $recordsByOwner) {
+            foreach ($recordsByOwner as $ownerUid => $records) {
+                if (in_array($uid, array_map(intval(...), array_column($records, 'uid')), true)) {
+                    return [$owner === EventTypes::COUPLE ? 'marriage' : 'person', $ownerUid];
+                }
+            }
+        }
+
+        return [$table, $uid];
     }
 
     public function getName(string $table, mixed $value): string

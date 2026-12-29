@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Import;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Export\FamilyBuilder;
 use KBM\GyGedcom\Export\GedcomExporter;
 use KBM\GyGedcom\Gedcom\DateFormatter;
@@ -39,6 +40,8 @@ final class ImportPlanBuilder
     private const MAX_NAME_LENGTH = 255;
     /** Names some programs write for an unknown archive, the last one also the export of this extension */
     private const EMPTY_ARCHIVES = ['source repository', 'repository', 'unknown', 'no name'];
+    /** Ancestry only repeats the name of the person here */
+    private const EMPTY_QUOTE = '/^Record for [^\n]*$/D';
     private const MAX_EVENT_NAME_LENGTH = 100;
     private const MAX_NICKNAME_LENGTH = 100;
     private const MAX_EXAMPLE_LENGTH = 120;
@@ -209,21 +212,74 @@ final class ImportPlanBuilder
         $draft->addText('publication', $this->take($source, 'PUBL'));
         $archive = $this->addArchive($draft, $source);
         $this->addNotes($draft, 's_comment', $source);
-        $link = trim($source->getValue('_LINK'));
-        if (preg_match('#^https?://\S+$#', $link) === 1) {
-            $draft->fields['source_link'] = $this->take($source, '_LINK');
-            // The export also writes the link as last line of the note, because other programs do not know the field.
-            $lines = explode("\n", (string)($draft->fields['s_comment'] ?? ''));
-            if (end($lines) === $link) {
-                array_pop($lines);
-                $draft->fields['s_comment'] = trim(implode("\n", $lines));
-            }
-        }
+        $this->addSourceLink($draft, 's_comment', $source);
         $this->addRest($draft, 's_comment', $source);
         if ($archive !== null) {
             // The address of the archive
             $this->addRest($draft, 's_comment', $archive, ['REPO'], 'SOUR');
         }
+    }
+
+    /**
+     * @param string $commentField Field with the text of the notes
+     */
+    private function addSourceLink(RecordDraft $draft, string $commentField, GedcomNode $node): void
+    {
+        $link = trim($node->getValue('_LINK'));
+        if (preg_match('#^https?://\S+$#', $link) !== 1) {
+            return;
+        }
+        $draft->fields['source_link'] = $this->take($node, '_LINK');
+        // The export also writes the link as last line of the note, because other programs do not know the field.
+        $lines = explode("\n", (string)($draft->fields[$commentField] ?? ''));
+        if (end($lines) === $link) {
+            array_pop($lines);
+            $draft->fields[$commentField] = trim(implode("\n", $lines));
+        }
+    }
+
+    /**
+     * Reads what a line SOUR tells about this use of the source, for example the page. Without such details, the source is
+     * only part of the list of sources.
+     *
+     * @param RecordDraft $draft Record the source belongs to
+     * @param string $fact See {@see SourceDetails}
+     * @param string $key Key of the source
+     * @param list<string> $path Tags from the record to the line
+     */
+    private function addSourceDetail(RecordDraft $draft, string $fact, GedcomNode $node, string $key, array $path, string $recordTag): void
+    {
+        $detail = new RecordDraft();
+        $page = $this->toLine($this->take($node, 'PAGE'));
+        $detail->addText('page', $this->shorten($page, self::MAX_NAME_LENGTH));
+        $detail->addText('comment', mb_strlen($page) > self::MAX_NAME_LENGTH ? $page : '');
+        // Version 5.5.1 also allows a text directly below a source without a record.
+        foreach ([$node, ...$node->all('DATA')] as $parent) {
+            foreach ($parent->all('TEXT') as $text) {
+                $this->use($parent, $text);
+                $quote = trim($text->value);
+                $detail->addText('quote', preg_match(self::EMPTY_QUOTE, $quote) === 1 ? '' : $quote, "\n\n");
+            }
+        }
+        $this->addNotes($detail, 'comment', $node);
+        $this->addSourceLink($detail, 'comment', $node);
+        $detail->fields = array_filter($detail->fields, static fn (int|string $value): bool => $value !== '');
+        if ($detail->fields === []) {
+            return;
+        }
+
+        $this->addRest($detail, 'comment', $node, $path, $recordTag);
+        $this->useAll($node);
+        if ($fact !== '') {
+            $detail->fields['fact'] = $fact;
+        }
+        $detail->refer('source', 'source', $key);
+        foreach ($draft->sourceDetails as $other) {
+            if ($other->fields == $detail->fields && $other->references === $detail->references) {
+                return;
+            }
+        }
+        $draft->sourceDetails[] = $detail;
     }
 
     /**
@@ -401,6 +457,12 @@ final class ImportPlanBuilder
                 $this->addNameText($draft, 'name_suffix', 'namesuffixes', $suffix);
             }
             $this->addNameText($draft, 'birth_name', 'surnames', $surname);
+            foreach ($name->all('SOUR') as $source) {
+                $this->use($source);
+                $key = $this->findSource($source);
+                $draft->refer('birth_name_source', 'source', $key);
+                $this->addSourceDetail($draft, SourceDetails::NAME, $source, $key, ['NAME', 'SOUR'], 'INDI');
+            }
             // Many programs write the name after the marriage below the name at birth.
             array_push($marriedNames, ...$name->all('_MARNM'));
         } else {
@@ -508,7 +570,9 @@ final class ImportPlanBuilder
         }
         foreach ($node->all('SOUR') as $source) {
             $this->use($source);
-            $name->refer('name_source', 'source', $this->findSource($source));
+            $key = $this->findSource($source);
+            $name->refer('name_source', 'source', $key);
+            $this->addSourceDetail($name, '', $source, $key, ['NAME', 'SOUR'], 'INDI');
         }
         $this->addNotes($name, 'comment', $node);
         $this->addRest($name, 'comment', $node, ['NAME'], 'INDI');
@@ -628,7 +692,7 @@ final class ImportPlanBuilder
     /**
      * @param string $event Beginning of the database fields, for example "birth"
      */
-    private function addEvent(RecordDraft $draft, string $event, ?GedcomNode $node): void
+    private function addEvent(RecordDraft $draft, string $event, ?GedcomNode $node, string $recordTag = 'INDI'): void
     {
         // "Y" without details tells only that the event took place. This has no field.
         if ($node === null || ($node->children === [] && trim($node->value) !== '')) {
@@ -659,7 +723,9 @@ final class ImportPlanBuilder
         }
         foreach ($node->all('SOUR') as $source) {
             $this->use($source);
-            $draft->refer($event . '_source', 'source', $this->findSource($source));
+            $key = $this->findSource($source);
+            $draft->refer($event . '_source', 'source', $key);
+            $this->addSourceDetail($draft, $event === 'event' ? '' : $event, $source, $key, [$node->tag, 'SOUR'], $recordTag);
         }
     }
 
@@ -724,7 +790,7 @@ final class ImportPlanBuilder
         $event->fields['event_text'] = $isShort ? $text : '';
         $event->addText('comment', $isShort ? '' : $text);
 
-        $this->addEvent($event, 'event', $node);
+        $this->addEvent($event, 'event', $node, $recordTag);
         $this->addNotes($event, 'comment', $node);
         $this->addRest($event, 'comment', $node, [$node->tag], $recordTag);
         $this->useAll($node);
@@ -1246,7 +1312,7 @@ final class ImportPlanBuilder
             }
         }
         foreach (['marriage' => $wedding, 'divorce' => $divorce] as $event => $node) {
-            $this->addEvent($marriage, $event, $node);
+            $this->addEvent($marriage, $event, $node, 'FAM');
             if ($node !== null && $node->children === [] && strtoupper(trim($node->value)) === 'Y') {
                 $this->use($node);
             }

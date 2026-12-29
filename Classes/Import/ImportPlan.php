@@ -33,6 +33,8 @@ final class ImportPlan
     public array $events = [];
     /** @var list<array{uid:int, sorting:int, draft:RecordDraft}> New further names of people who already exist, only used by a merge */
     public array $furtherNames = [];
+    /** @var list<array{table:string, uid:int, owner:array{string, int}, draft:RecordDraft, source:int}> New source details of records that already exist, only used by a merge. "owner" is the person or marriage. "source" is 0 if the source comes from the file. */
+    public array $sourceDetails = [];
     /** @var list<Message> */
     public array $messages = [];
     /** @var array<string, array{path:string, tag:string, isRepeated:bool, count:int, line:int, example:string}> Data that is added to comments */

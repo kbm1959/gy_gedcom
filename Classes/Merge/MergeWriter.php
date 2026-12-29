@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Import\PersonLabel;
 use KBM\GyGedcom\Import\PhotoReferenceWriter;
 use KBM\GyGedcom\Tree\FamilyTree;
@@ -31,7 +32,7 @@ final class MergeWriter
     private const DATE_PARTS = ['precision', 'day', 'month', 'year', 'day_two', 'month_two', 'year_two'];
     /** Fields with several records */
     private const LISTS = [
-        'life_location', 'profession', 'birth_source', 'baptism_source', 'death_source', 'burial_source', 'marriage_source', 'divorce_source', 'event_source',
+        'life_location', 'profession', 'birth_name_source', 'birth_source', 'baptism_source', 'death_source', 'burial_source', 'marriage_source', 'divorce_source', 'event_source',
         'name_source',
     ];
     /** Fields that get the name of the file above the new text */
@@ -65,7 +66,7 @@ final class MergeWriter
             $photos[$plan->knownPeople[$id]] = array_values(array_filter($photosOfPerson, static fn (array $photo): bool => isset($files[$photo['media']])));
         }
         $photos = array_filter($photos);
-        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => [], 'furthername' => [], 'source' => $tree->sources];
+        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => [], 'furthername' => [], 'sourcedetail' => [], 'source' => $tree->sources];
         foreach ($tree->events as $eventsByOwner) {
             foreach ($eventsByOwner as $events) {
                 $rows['event'] += array_column($events, null, 'uid');
@@ -74,11 +75,17 @@ final class MergeWriter
         foreach ($tree->furtherNames as $names) {
             $rows['furthername'] += array_column($names, null, 'uid');
         }
+        foreach ($tree->sourceDetails as $detailsByOwner) {
+            foreach ($detailsByOwner as $details) {
+                $rows['sourcedetail'] += array_column($details, null, 'uid');
+            }
+        }
         $changes = [
             'person' => array_fill_keys(array_keys(($counters['person'] ?? []) + $photos), []),
             'marriage' => array_fill_keys(array_keys($counters['marriage'] ?? []), []),
             'event' => [],
             'furthername' => [],
+            'sourcedetail' => [],
             'source' => [],
         ];
         foreach ($plan->updates as $change) {
@@ -89,7 +96,7 @@ final class MergeWriter
         foreach ($changes as $table => $changesByUid) {
             foreach ($changesByUid as $uid => $changesOfRecord) {
                 $row = $rows[$table][$uid];
-                if (in_array($table, ['event', 'furthername'], true)) {
+                if (in_array($table, ['event', 'furthername', 'sourcedetail'], true)) {
                     $row['label_name'] = $this->getOwnerName($tree, $row);
                 }
                 $isPerson = $table === 'person';
@@ -127,7 +134,7 @@ final class MergeWriter
     }
 
     /**
-     * @return array<string, array<int, array<string, int>>> Number of new marriages, relations, events and further names by table, uid and field
+     * @return array<string, array<int, array<string, int>>> Number of new marriages, relations, events, further names and source details by table, uid and field
      */
     private function countNewRecords(MergePlan $plan): array
     {
@@ -149,12 +156,20 @@ final class MergeWriter
         foreach ($plan->additions->furtherNames as ['uid' => $uid]) {
             $counters['person'][$uid]['further_names'] = ($counters['person'][$uid]['further_names'] ?? 0) + 1;
         }
+        $owners = [
+            ...array_column($plan->additions->sourceDetails, 'owner'),
+            ...array_merge(...array_map(static fn (array $event): array => array_fill(0, count($event['draft']->sourceDetails), [$event['table'], $event['uid']]), $plan->additions->events)),
+            ...array_merge(...array_map(static fn (array $name): array => array_fill(0, count($name['draft']->sourceDetails), ['person', $name['uid']]), $plan->additions->furtherNames)),
+        ];
+        foreach ($owners as [$table, $uid]) {
+            $counters[$table][$uid][SourceDetails::FIELD] = ($counters[$table][$uid][SourceDetails::FIELD] ?? 0) + 1;
+        }
 
         return $counters;
     }
 
     /**
-     * Returns the person an event or a further name belongs to, for messages.
+     * Returns the person an event, a further name or source details belong to, for messages.
      *
      * @param array<string, mixed> $record
      */

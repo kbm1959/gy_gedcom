@@ -67,12 +67,13 @@ final class ImportPlanBuilderTest extends TestCase
             ['precision', 'day', 'month', 'year', 'day_two', 'month_two', 'year_two']
         ));
         self::assertSame('S1', $person->getKey('birth_source'));
+        self::assertSame(['birth S1 page=12'], $this->describeSourceDetails($person));
         self::assertSame(
             ['city' => 'Wadern', 'zip' => 66687, 'country' => 54, 'region' => 88, 'latitude' => '49.5', 'longitude' => '-6.25', 'lo_comment' => 'Ortsteil', 'location_link' => 'https://example.org/x'],
             $plan->places[$person->getKey('birth_location')]->fields
         );
         self::assertSame(
-            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)",
+            "first\n\nshared",
             $person->fields['comment']
         );
         self::assertCount(1, $person->events);
@@ -81,7 +82,7 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame('New York|0|220|0', $person->events[0]->getKey('event_location'));
         self::assertSame(1, $person->fields['deceased']);
         self::assertSame('Pfarrer', $plan->sources['S1']->fields['author']);
-        self::assertSame(['INDI.BIRT.SOUR.PAGE'], array_column($plan->withoutField, 'path'));
+        self::assertSame([], array_column($plan->withoutField, 'path'));
     }
 
     public function testNicknames(): void
@@ -171,8 +172,83 @@ final class ImportPlanBuilderTest extends TestCase
         $name = $plan->people['1']->furtherNames[0];
 
         self::assertSame('S', $name->getKey('name_source'));
-        self::assertSame('Name, Source, Page: 5 (GEDCOM: NAME.SOUR.PAGE)', $name->fields['comment']);
+        self::assertSame([' S page=5'], $this->describeSourceDetails($name));
+        self::assertArrayNotHasKey('comment', $name->fields);
         self::assertArrayNotHasKey('comment', $plan->people['1']->fields);
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('sourceDetails')]
+    public function testSourceDetails(string $lines, array $expected, string $comment = ''): void
+    {
+        $person = $this->plan("0 @1@ INDI\n" . $lines . "\n0 @S@ SOUR\n1 TITL Church book")->people['1'];
+
+        self::assertSame($expected, $this->describeSourceDetails($person));
+        self::assertSame($comment, (string)($person->fields['comment'] ?? ''));
+    }
+
+    /**
+     * @return iterable<string, array{0:string, 1:list<string>, 2?:string}>
+     */
+    public static function sourceDetails(): iterable
+    {
+        yield 'only the source' => ["1 BIRT\n2 SOUR @S@", []];
+        yield 'everything' => [
+            "1 BIRT\n2 SOUR @S@\n3 PAGE 174/67\n3 DATA\n4 TEXT born\n5 CONT here\n3 NOTE seen\n4 CONT https://example.org/a\n3 _LINK https://example.org/a",
+            ["birth S page=174/67 quote=born\nhere comment=seen source_link=https://example.org/a"],
+        ];
+        yield 'name' => ["1 NAME Anna\n2 SOUR @S@\n2 SOUR @S@\n3 PAGE 1", ['name S page=1']];
+        yield 'text of Ancestry' => ["1 DEAT\n2 SOUR @S@\n3 DATA\n4 TEXT Record for Anna Muster", []];
+        yield 'text of Ancestry with a link' => ["1 DEAT\n2 SOUR @S@\n3 DATA\n4 TEXT Record for Anna\n3 _LINK https://example.org/?a=1&b=2", ['death S source_link=https://example.org/?a=1&b=2']];
+        yield 'the same twice' => ["1 BURI\n2 SOUR @S@\n3 PAGE 1\n2 SOUR @S@\n3 PAGE 1\n2 SOUR @S@\n3 PAGE 2", ['burial S page=1', 'burial S page=2']];
+        yield 'rest with a page' => ["1 CHR\n2 SOUR @S@\n3 PAGE 1\n3 QUAY 2", ['baptism S page=1 comment=CHR, Source, QUAY: 2 (GEDCOM: CHR.SOUR.QUAY)']];
+        yield 'rest without details' => ["1 BIRT\n2 SOUR @S@\n3 QUAY 2", [], 'Birth, Source, QUAY: 2 (GEDCOM: BIRT.SOUR.QUAY)'];
+        yield 'source as text' => ["1 BIRT\n2 SOUR Book\n3 TEXT line", ['birth :Book quote=line']];
+        yield 'no address' => ["1 BIRT\n2 SOUR @S@\n3 PAGE 1\n3 _LINK file.htm", ['birth S page=1 comment=Birth, Source, _LINK: file.htm (GEDCOM: BIRT.SOUR._LINK)']];
+    }
+
+    public function testSourcesOfTheNameAtBirth(): void
+    {
+        $person = $this->plan("0 @1@ INDI\n1 NAME Anna /Muster/\n2 SOUR @S@\n2 SOUR @T@\n3 PAGE 1\n2 SOUR @S@\n0 @S@ SOUR\n1 TITL Church book\n0 @T@ SOUR\n1 TITL List")->people['1'];
+
+        self::assertSame(['S', 'T'], $person->references['birth_name_source']['keys']);
+        self::assertSame(['name T page=1'], $this->describeSourceDetails($person));
+    }
+
+    public function testSourceDetailsOfEventsAndMarriages(): void
+    {
+        $plan = $this->plan("0 @1@ INDI\n1 SEX M\n1 EMIG\n2 SOUR @S@\n3 PAGE 1\n0 @2@ INDI\n1 SEX F\n0 @F@ FAM\n1 HUSB @1@\n1 WIFE @2@\n1 MARR\n2 SOUR @S@\n3 PAGE 2\n3 QUAY 1\n1 ENGA\n2 SOUR @S@\n3 PAGE 3\n0 @S@ SOUR\n1 TITL Church book");
+
+        self::assertSame([' S page=1'], $this->describeSourceDetails($plan->people['1']->events[0]));
+        self::assertSame([], $plan->people['1']->sourceDetails);
+        self::assertSame(['marriage S page=2 comment=MARR, Source, QUAY: 1 (GEDCOM: MARR.SOUR.QUAY)'], $this->describeSourceDetails($plan->marriages[0]));
+        self::assertSame([' S page=3'], $this->describeSourceDetails($plan->marriages[0]->events[0]));
+        self::assertArrayHasKey('FAM.MARR.SOUR.QUAY', $plan->withoutField);
+    }
+
+    public function testLongPageIsAlsoInTheComment(): void
+    {
+        $page = str_repeat('Seite ', 60);
+        $detail = $this->plan("0 @1@ INDI\n1 BIRT\n2 SOUR Book\n3 PAGE " . $page)->people['1']->sourceDetails[0];
+
+        self::assertSame(255, mb_strlen((string)$detail->fields['page']));
+        self::assertSame(trim($page), $detail->fields['comment']);
+    }
+
+    /**
+     * @return list<string> For example "birth S1 page=12"
+     */
+    private function describeSourceDetails(RecordDraft $draft): array
+    {
+        return array_map(static function (RecordDraft $detail): string {
+            $fields = array_diff_key($detail->fields, ['fact' => true]);
+            ksort($fields);
+            $order = array_intersect(['page', 'quote', 'comment', 'source_link'], array_keys($fields));
+
+            return implode(' ', [$detail->fields['fact'] ?? '', $detail->getKey('source'), ...array_map(static fn (string $field): string => $field . '=' . $fields[$field], $order)]);
+        }, $draft->sourceDetails);
     }
 
     public function testFurtherNameIsNoNameAtBirth(): void
@@ -471,7 +547,7 @@ final class ImportPlanBuilderTest extends TestCase
         yield 'residence with address' => ["1 RESI\n2 DATE 1901\n2 ADDR Weg 1", ['residence 1901'], '', 'address', 'Weg 1'];
         yield 'long text' => ["1 GRAD " . $long . "\n2 DATE 1901", ['graduation 1901 # ' . $long]];
         yield 'unknown date' => ["1 EMIG\n2 DATE long ago", ['emigration # Emigration, Date: long ago (GEDCOM: EMIG.DATE)']];
-        yield 'source' => ["1 EMIG\n2 SOUR List\n3 PAGE 5", ['emigration # Emigration, Source, Page: 5 (GEDCOM: EMIG.SOUR.PAGE)']];
+        yield 'source' => ["1 EMIG\n2 SOUR List\n3 PAGE 5", ['emigration']];
         yield 'second phone number' => ["1 PHON 1\n1 PHON 2\n2 _TYPE x", [], 'PHON: 2, x (GEDCOM: PHON)'];
     }
 

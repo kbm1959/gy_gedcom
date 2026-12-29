@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Import;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;
@@ -48,13 +49,14 @@ final class ImportWriter
 
     private const REFERENCE_FIELDS = [
         'person' => [
-            'birth_name', 'birth_location', 'birth_source', 'baptism_location', 'baptism_source', 'death_location', 'death_source',
+            'birth_name', 'birth_name_source', 'birth_location', 'birth_source', 'baptism_location', 'baptism_source', 'death_location', 'death_source',
             'burial_location', 'burial_source', 'denomination', 'profession', 'city', 'life_location', 'mother', 'father',
         ],
         'marriage' => ['m_marriage_name', 'f_marriage_name', 'marriage_location', 'marriage_source', 'divorce_location', 'divorce_source', 'self', 'spouse'],
         'furtherrelation' => ['rself', 'relation'],
         'event' => ['event_location', 'event_source'],
         'furthername' => ['name_source'],
+        'sourcedetail' => ['source'],
     ];
     /** Fields of a source next to its title, comment and link */
     public const SOURCE_DETAILS = ['author', 'publication', 'archive', 'call_number'];
@@ -64,6 +66,7 @@ final class ImportWriter
         'furtherrelation' => ['r_comment'],
         'event' => ['comment'],
         'furthername' => ['comment'],
+        'sourcedetail' => ['quote', 'source_link', 'comment'],
         'location' => ['lo_comment', 'location_link', 'latitude', 'longitude'],
         'source' => ['publication', 's_comment', 'source_link'],
     ];
@@ -74,6 +77,11 @@ final class ImportWriter
     private array $uids = [];
     /** @var array<string, array<int|string, int>> Uids of new records by table and key */
     private array $created = [];
+
+    /**
+     * @var array<string, array<int, int>> Last position of the source details by table (without prefix) and uid of the owner
+     */
+    private array $detailPositions = [];
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,
@@ -90,8 +98,12 @@ final class ImportWriter
     {
         $events = array_merge(...array_map(static fn (RecordDraft $draft): array => $draft->events, [...array_values($plan->people), ...$plan->marriages]));
         $furtherNames = array_merge(...array_map(static fn (RecordDraft $draft): array => $draft->furtherNames, array_values($plan->people)));
-        $fields = ['person' => [], 'marriage' => [], 'event' => [], 'furthername' => [], 'furtherrelation' => [], 'location' => [], 'source' => []];
-        foreach (['person' => $plan->people, 'marriage' => $plan->marriages, 'event' => $events, 'furthername' => $furtherNames, 'furtherrelation' => $plan->relations, 'location' => $plan->places, 'source' => $plan->sources] as $table => $drafts) {
+        $sourceDetails = array_merge(
+            array_column($plan->sourceDetails, 'draft'),
+            ...array_map(static fn (RecordDraft $draft): array => $draft->sourceDetails, [...array_values($plan->people), ...$plan->marriages, ...$events, ...$furtherNames])
+        );
+        $fields = ['person' => [], 'marriage' => [], 'event' => [], 'furthername' => [], 'sourcedetail' => [], 'furtherrelation' => [], 'location' => [], 'source' => []];
+        foreach (['person' => $plan->people, 'marriage' => $plan->marriages, 'event' => $events, 'furthername' => $furtherNames, 'sourcedetail' => $sourceDetails, 'furtherrelation' => $plan->relations, 'location' => $plan->places, 'source' => $plan->sources] as $table => $drafts) {
             foreach ($drafts as $draft) {
                 $used = array_filter($draft->fields, static fn (int|string $value): bool => $value !== '' && $value !== 0);
                 $fields[$table] += array_fill_keys([...array_keys($used), ...array_keys($draft->references)], true);
@@ -167,14 +179,34 @@ final class ImportWriter
         $this->writePeople($plan, $folder, $unknown, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
+        $this->detailPositions = array_map(
+            fn (string $table): array => array_fill_keys($this->created[$table] ?? [], 0),
+            array_combine(SourceDetails::OWNERS, SourceDetails::OWNERS)
+        );
+        foreach (['person' => $plan->people, 'marriage' => $plan->marriages] as $table => $owners) {
+            foreach ($owners as $id => $owner) {
+                $this->writeSourceDetails($table, $this->created[$table][$id], $owner, $dataFolder);
+            }
+        }
         $this->writeEvents('person', $plan->people, $dataFolder);
         $this->writeEvents('marriage', $plan->marriages, $dataFolder);
         $this->writeFurtherNames($plan->people, $dataFolder);
         foreach ($plan->events as $index => ['table' => $table, 'uid' => $uid, 'sorting' => $sorting, 'draft' => $event]) {
-            $this->create('event', $dataFolder, 'known:' . $index, $this->buildRow('event', $event) + [$table => $uid, 'sorting' => $sorting]);
+            $eventUid = $this->create('event', $dataFolder, 'known:' . $index, $this->buildRow('event', $event) + [$table => $uid, 'sorting' => $sorting]);
+            $this->writeSourceDetails($table, $uid, $event, $dataFolder, ['event' => $eventUid]);
         }
         foreach ($plan->furtherNames as $index => ['uid' => $uid, 'sorting' => $sorting, 'draft' => $name]) {
-            $this->create('furthername', $dataFolder, 'known:' . $index, $this->buildRow('furthername', $name) + ['person' => $uid, 'sorting' => $sorting]);
+            $nameUid = $this->create('furthername', $dataFolder, 'known:' . $index, $this->buildRow('furthername', $name) + ['person' => $uid, 'sorting' => $sorting]);
+            $this->writeSourceDetails('person', $uid, $name, $dataFolder, ['furthername' => $nameUid]);
+        }
+        foreach ($plan->sourceDetails as $index => ['table' => $table, 'uid' => $uid, 'owner' => [$owner, $ownerUid], 'draft' => $detail, 'source' => $source]) {
+            $row = $source > 0 ? [...$detail->fields, 'source' => $source] : $this->buildRow('sourcedetail', $detail);
+            $this->create('sourcedetail', $dataFolder, 'known:' . $index, [
+                ...$row,
+                $table => $uid,
+                $owner => $ownerUid,
+                'sorting' => $this->getNextDetailPosition($owner, $ownerUid),
+            ]);
         }
 
         return $this->created;
@@ -400,8 +432,10 @@ final class ImportWriter
     {
         foreach ($owners as $id => $owner) {
             foreach ($owner->events as $index => $event) {
-                $row = [$table => $this->created[$table][$id], 'sorting' => $index + 1];
-                $this->create('event', $dataFolder, $table . ':' . $id . ':' . $index, $this->buildRow('event', $event) + $row);
+                $ownerUid = $this->created[$table][$id];
+                $row = [$table => $ownerUid, 'sorting' => $index + 1];
+                $uid = $this->create('event', $dataFolder, $table . ':' . $id . ':' . $index, $this->buildRow('event', $event) + $row);
+                $this->writeSourceDetails($table, $ownerUid, $event, $dataFolder, ['event' => $uid]);
             }
         }
     }
@@ -413,10 +447,43 @@ final class ImportWriter
     {
         foreach ($people as $id => $person) {
             foreach ($person->furtherNames as $index => $name) {
-                $row = ['person' => $this->created['person'][$id], 'sorting' => $index + 1];
-                $this->create('furthername', $dataFolder, $id . ':' . $index, $this->buildRow('furthername', $name) + $row);
+                $personUid = $this->created['person'][$id];
+                $row = ['person' => $personUid, 'sorting' => $index + 1];
+                $uid = $this->create('furthername', $dataFolder, $id . ':' . $index, $this->buildRow('furthername', $name) + $row);
+                $this->writeSourceDetails('person', $personUid, $name, $dataFolder, ['furthername' => $uid]);
             }
         }
+    }
+
+    /**
+     * @param string $owner "person" or "marriage"
+     * @param RecordDraft $record The person or marriage itself, or one of its events or further names
+     * @param array<string, int> $columns Uid of the event or further name
+     */
+    private function writeSourceDetails(string $owner, int $ownerUid, RecordDraft $record, int $dataFolder, array $columns = []): void
+    {
+        foreach ($record->sourceDetails as $detail) {
+            $position = $this->getNextDetailPosition($owner, $ownerUid);
+            $this->create(
+                'sourcedetail',
+                $dataFolder,
+                $owner . ':' . $ownerUid . ':' . $position,
+                [...$this->buildRow('sourcedetail', $detail), ...$columns, $owner => $ownerUid, 'sorting' => $position]
+            );
+        }
+    }
+
+    /**
+     * People and marriages that already existed may have source details.
+     */
+    private function getNextDetailPosition(string $owner, int $ownerUid): int
+    {
+        $this->detailPositions[$owner][$ownerUid] ??= (int)$this->connection->executeQuery(
+            'SELECT MAX(sorting) FROM ' . $this->connection->quoteIdentifier(SourceDetails::TABLE) . ' WHERE ' . $this->connection->quoteIdentifier($owner) . ' = ? AND deleted = 0',
+            [$ownerUid]
+        )->fetchOne();
+
+        return ++$this->detailPositions[$owner][$ownerUid];
     }
 
     /**
@@ -430,6 +497,10 @@ final class ImportWriter
         }
         if ($draft->furtherNames !== []) {
             $row['further_names'] = count($draft->furtherNames);
+        }
+        $detailCount = $draft->countSourceDetails();
+        if ($detailCount > 0 && in_array($table, SourceDetails::OWNERS, true)) {
+            $row[SourceDetails::FIELD] = $detailCount;
         }
         foreach (self::REFERENCE_FIELDS[$table] as $field) {
             $row[$field] = implode(',', $this->resolve($draft, $field));

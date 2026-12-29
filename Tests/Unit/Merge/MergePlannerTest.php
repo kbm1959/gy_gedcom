@@ -83,6 +83,50 @@ final class MergePlannerTest extends TestCase
         self::assertSame(1, $plan->getCounts()['newNames']);
     }
 
+    public function testSourceDetails(): void
+    {
+        $file = TestEnvironment::plan(TestEnvironment::parseRecords("0 @A@ INDI\n1 NAME Eva /Alt/\n2 SOUR Name\n3 PAGE 4\n1 BIRT\n2 SOUR Taken\n3 PAGE 1\n1 DEAT\n2 SOUR Refused\n3 PAGE 2\n1 CHR\n2 SOUR Known\n3 PAGE 3\n0 @N@ INDI\n1 NAME Eva /Neu/\n2 SOUR New"));
+        $person = $file->people['A'];
+        $build = static fn (int $index, string $fact, int $source = 0): Change
+            => new Change('d' . $index, 'detail_' . $fact, ChangeKind::Addition, '', 'x', uid: 1, draft: $person->sourceDetails[$index], source: $source);
+        self::assertSame(['name', 'birth', 'baptism', 'death'], array_column(array_column($person->sourceDetails, 'fields'), 'fact'));
+        $changes = [
+            new Change('birth_source', 'birth_source', ChangeKind::Addition, '', 'x', uid: 1, draft: $person),
+            $build(1, 'birth'),
+            new Change('birth_name_source', 'birth_name_source', ChangeKind::Addition, '', 'x', uid: 1, draft: $person),
+            $refused = new Change('death_source', 'death_source', ChangeKind::Addition, '', 'x', uid: 1, draft: $person),
+            $build(3, 'death'),
+            $build(0, 'name'),
+            $build(2, 'baptism', 8),
+        ];
+        $refused->isTaken = false;
+        $plan = $this->plan($file, ['A' => 1], ['N'], [], ['A' => $changes]);
+
+        // The details of a refused source are refused, too.
+        self::assertSame(
+            [['birth', ['person', 1], 0], ['name', ['person', 1], 0], ['baptism', ['person', 1], 8]],
+            array_map(static fn (array $detail): array => [$detail['draft']->fields['fact'], $detail['owner'], $detail['source']], $plan->additions->sourceDetails)
+        );
+        self::assertEqualsCanonicalizing(['New', 'Taken', 'Name'], array_column(array_column($plan->additions->sources, 'fields'), 'source'));
+        self::assertSame([$changes[0], $changes[2]], $plan->updates);
+        self::assertSame(3, $plan->getCounts()['newSourceDetails']);
+    }
+
+    public function testOwners(): void
+    {
+        $tree = new FamilyTree(
+            [],
+            [],
+            events: ['person' => [1 => [['uid' => 5]]], 'couple' => [9 => [['uid' => 6], ['uid' => '7']]]],
+            furtherNames: [2 => [['uid' => 5]]]
+        );
+
+        self::assertSame(['person', 1], $tree->findOwner('event', 5));
+        self::assertSame(['marriage', 9], $tree->findOwner('event', 7));
+        self::assertSame(['person', 2], $tree->findOwner('furthername', 5));
+        self::assertSame(['marriage', 9], $tree->findOwner('marriage', 9));
+    }
+
     public function testChanges(): void
     {
         $file = $this->createFile();
@@ -131,7 +175,8 @@ final class MergePlannerTest extends TestCase
             [1 => ['uid' => 1, 'label_name' => 'Selmer, Peter', 'father' => '2', 'mother' => ''], 2 => ['uid' => 2, 'label_name' => 'Selmer, Karl', 'father' => '', 'mother' => '']],
             [5 => ['uid' => 5, 'self' => '8', 'spouse' => '1', 'sorting_self' => 7, 'sorting_spouse' => 3]],
             events: [EventTypes::PERSON => [1 => [['uid' => 3, 'sorting' => 7]]]],
-            furtherNames: [1 => [['uid' => 6, 'sorting' => 4]]]
+            furtherNames: [1 => [['uid' => 6, 'sorting' => 4]]],
+            sourceDetails: ['person' => [1 => [['uid' => 9, 'sorting' => 5]]]]
         );
         $matches = [];
         foreach ($certain as $id => $uid) {

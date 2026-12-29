@@ -38,10 +38,11 @@ final class ImportUndo
             'event' => ['event_location'],
         ],
         'source' => [
-            'person' => ['birth_source', 'baptism_source', 'death_source', 'burial_source'],
+            'person' => ['birth_name_source', 'birth_source', 'baptism_source', 'death_source', 'burial_source'],
             'marriage' => ['marriage_source', 'divorce_source'],
             'event' => ['event_source'],
             'furthername' => ['name_source'],
+            'sourcedetail' => ['source'],
         ],
         'denomination' => ['person' => ['denomination']],
         'profession' => ['person' => ['profession']],
@@ -90,7 +91,7 @@ final class ImportUndo
     {
         $imported = array_flip($import['records']['person'] ?? []);
         $updates = $import['records']['updates'] ?? [];
-        $kept = $this->mergeUndo->findKept($updates);
+        $kept = $this->mergeUndo->findKept($updates, array_values($import['records']['sourcedetail'] ?? []));
         // These people get their old parents back.
         $restored = [];
         foreach ($updates as $update) {
@@ -101,7 +102,8 @@ final class ImportUndo
         $changed = [];
         $connected = 0;
         $changedRecords = $this->findPeopleWithChangedEvents($import['crdate'], $imported, array_flip($import['records']['event'] ?? []))
-            + $this->findPeopleWithChangedNames($import['crdate'], $imported, array_flip($import['records']['furthername'] ?? []));
+            + $this->findPeopleWithChangedNames($import['crdate'], $imported, array_flip($import['records']['furthername'] ?? []))
+            + $this->findPeopleWithChangedSourceDetails($import['crdate'], $imported, array_flip($import['records']['sourcedetail'] ?? []));
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
             ->select(['uid', 'label_name', 'tstamp', 'mother', 'father'], self::PREFIX . 'person', ['deleted' => 0]);
         while ($row = $rows->fetchAssociative()) {
@@ -172,6 +174,34 @@ final class ImportUndo
     }
 
     /**
+     * Finds people whose source details were changed after the import and will be deleted by the undo.
+     *
+     * @param array<int, mixed> $people Uids of the imported people as keys
+     * @param array<int, mixed> $details The same for the imported source details, which may belong to other people after a merge
+     * @return array<int, true> By uid of the person, for couples of the first partner
+     */
+    private function findPeopleWithChangedSourceDetails(int $time, array $people, array $details): array
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'sourcedetail');
+        $queryBuilder->getRestrictions()->removeAll();
+        $rows = $queryBuilder
+            ->select('detail.uid', 'detail.deleted', 'detail.person', 'marriage.self')
+            ->from(self::PREFIX . 'sourcedetail', 'detail')
+            ->leftJoin('detail', self::PREFIX . 'marriage', 'marriage', 'marriage.uid = detail.marriage')
+            ->where($queryBuilder->expr()->gt('detail.tstamp', $queryBuilder->createNamedParameter($time, ParameterType::INTEGER)))
+            ->executeQuery();
+        $changed = [];
+        while ($row = $rows->fetchAssociative()) {
+            $person = (int)$row['person'] ?: FamilyTree::getUid($row['self']);
+            if (isset($people[$person]) || (isset($details[(int)$row['uid']]) && (int)$row['deleted'] === 0)) {
+                $changed[$person] = true;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
      * @param Import $import
      * @return bool False if the import was already undone
      */
@@ -193,11 +223,16 @@ final class ImportUndo
             // Marriages and relations added after the import make no sense without the person.
             array_push($marriages, ...$this->deleteConnected('marriage', ['self', 'spouse'], $people));
             $this->deleteConnected('furtherrelation', ['rself', 'relation'], $people);
-            $this->delete(self::PREFIX . 'event', 'uid', array_values($records['event'] ?? []));
-            $this->deleteConnected('event', ['person'], $people);
-            $this->delete(self::PREFIX . 'furthername', 'uid', array_values($records['furthername'] ?? []));
-            $this->deleteConnected('furthername', ['person'], $people);
-            $this->deleteConnected('event', ['marriage'], $marriages);
+            $events = array_values($records['event'] ?? []);
+            $this->delete(self::PREFIX . 'event', 'uid', $events);
+            $names = array_values($records['furthername'] ?? []);
+            $this->delete(self::PREFIX . 'furthername', 'uid', $names);
+            array_push($events, ...$this->deleteConnected('event', ['person'], $people), ...$this->deleteConnected('event', ['marriage'], $marriages));
+            array_push($names, ...$this->deleteConnected('furthername', ['person'], $people));
+            $this->delete(self::PREFIX . 'sourcedetail', 'uid', array_values($records['sourcedetail'] ?? []));
+            foreach (['person' => $people, 'marriage' => $marriages, 'event' => $events, 'furthername' => $names] as $field => $owners) {
+                $this->deleteConnected('sourcedetail', [$field], $owners);
+            }
             $this->deletePhotos($people);
             $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
 
@@ -284,7 +319,7 @@ final class ImportUndo
     }
 
     /**
-     * Returns the records of a table that are still used by people, marriages, events or further names in any folder.
+     * Returns the records of a table that are still used by people, marriages, events, further names or source details in any folder.
      *
      * @return list<int>
      */

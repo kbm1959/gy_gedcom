@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Export;
 
+use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Gedcom\DateFormatter;
 use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\DatePrecision;
@@ -88,6 +89,7 @@ final class GedcomExporter
     private array $protectedFiles = [];
     private int $eventCount = 0;
     private int $furtherNameCount = 0;
+    private int $sourceDetailCount = 0;
     /** @var array<string, array{count:int, examples:list<string>}> */
     private array $remarks = [];
 
@@ -105,7 +107,7 @@ final class GedcomExporter
         $this->tree = $tree;
         $this->options = $options;
         $this->sources = $this->sourceTexts = $this->archives = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
-        $this->eventCount = $this->furtherNameCount = 0;
+        $this->eventCount = $this->furtherNameCount = $this->sourceDetailCount = 0;
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
@@ -150,6 +152,7 @@ final class GedcomExporter
                 'events' => $this->eventCount,
                 'places' => count($this->usedLocations),
                 'sources' => count($this->sources),
+                'sourceDetails' => $this->sourceDetailCount,
                 'media' => count($this->files),
             ],
             $this->remarks,
@@ -296,7 +299,8 @@ final class GedcomExporter
 
         $fullName = $this->join(' ', ...$prefixes, ...[$this->cleanName($given), $surname === '' ? '' : '/' . $this->cleanName($surname) . '/'], ...$suffixes);
         $nickname = trim((string)$person['nickname']);
-        if ($fullName !== '' || $nickname !== '') {
+        $sources = $this->isComplete($uid) ? FamilyTree::getUids($person['birth_name_source'] ?? '') : [];
+        if ($fullName !== '' || $nickname !== '' || $sources !== []) {
             $name = $record->add('NAME', $fullName);
             // Several titles are separated by commas here, but not in the full name.
             foreach (['NPFX' => implode(', ', $prefixes), 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => implode(', ', $suffixes), 'NICK' => $nickname] as $tag => $part) {
@@ -307,6 +311,9 @@ final class GedcomExporter
                 foreach (preg_grep($separator, $parts) === [] ? [] : $parts as $part) {
                     $name->add($tag, $part);
                 }
+            }
+            if ($sources !== []) {
+                $this->addSources($name, 'person', $uid, SourceDetails::NAME, $person['birth_name_source']);
             }
         }
 
@@ -348,9 +355,7 @@ final class GedcomExporter
             $this->addText($name, 'SURN', $surname);
             // Of living people, only the names are exported.
             if ($this->isComplete($uid)) {
-                foreach (FamilyTree::getUids($row['name_source']) as $source) {
-                    $this->addSource($name, $source);
-                }
+                $this->addSources($name, 'furthername', (int)$row['uid'], '', $row['name_source']);
                 $this->addText($name, 'NOTE', $row['comment']);
             }
             $this->furtherNameCount++;
@@ -521,9 +526,12 @@ final class GedcomExporter
             }
         }
         $this->addPlace($node, FamilyTree::getUid($row[$event . '_location']));
-        foreach (FamilyTree::getUids($row[$event . '_source']) as $uid) {
-            $this->addSource($node, $uid);
-        }
+        [$table, $fact] = match ($event) {
+            'event' => ['event', ''],
+            'marriage', 'divorce' => ['marriage', $event],
+            default => ['person', $event],
+        };
+        $this->addSources($node, $table, (int)$row['uid'], $fact, $row[$event . '_source']);
 
         return $node;
     }
@@ -620,11 +628,41 @@ final class GedcomExporter
         $record->add('_LOC', '', $area->id)->add('TYPE', 'POLI');
     }
 
-    private function addSource(GedcomNode $node, int $uid): void
+    /**
+     * Adds a link to every source of a record. A source with several details has a link for each of them.
+     *
+     * @param string $table "person", "marriage", "event" or "furthername"
+     * @param string $fact See {@see SourceDetails}
+     * @param mixed $list Uids of the sources
+     */
+    private function addSources(GedcomNode $node, string $table, int $uid, string $fact, mixed $list): void
+    {
+        $details = [];
+        foreach ($this->tree->getSourceDetails($table, $uid, $fact) as $row) {
+            $details[(int)$row['source']][] = $row;
+        }
+        foreach (array_unique([...FamilyTree::getUids($list), ...array_keys($details)]) as $source) {
+            foreach ($details[$source] ?? [null] as $row) {
+                $link = $this->addSource($node, $source);
+                if ($link === null || $row === null) {
+                    continue;
+                }
+                $this->addText($link, 'PAGE', $this->toLine((string)$row['page']));
+                if (trim((string)$row['quote']) !== '') {
+                    $link->add('DATA')->add('TEXT', trim((string)$row['quote']));
+                }
+                $this->addText($link, 'NOTE', $this->join("\n", $row['comment'], $row['source_link']));
+                $this->addText($link, '_LINK', $row['source_link']);
+                $this->sourceDetailCount++;
+            }
+        }
+    }
+
+    private function addSource(GedcomNode $node, int $uid): ?GedcomNode
     {
         $source = $this->tree->sources[$uid] ?? null;
         if ($source === null) {
-            return;
+            return null;
         }
         $id = 'S' . $uid;
         if (!isset($this->sources[$id])) {
@@ -637,7 +675,8 @@ final class GedcomExporter
             $this->addText($this->sources[$id], 'NOTE', $this->join("\n", $source['s_comment'], $source['source_link']));
             $this->addText($this->sources[$id], '_LINK', $source['source_link']);
         }
-        $node->add('SOUR', '', $id);
+
+        return $node->add('SOUR', '', $id);
     }
 
     /**

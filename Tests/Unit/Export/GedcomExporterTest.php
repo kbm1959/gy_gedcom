@@ -15,6 +15,7 @@ use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\GedcomVersion;
 use KBM\GyGedcom\Gedcom\GedcomWriter;
 use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
@@ -215,7 +216,7 @@ final class GedcomExporterTest extends TestCase
                 foreach ($rows as $index => $row) {
                     $event = $draft->events[$index];
                     $expected = $row['event_type'] === 'removed' ? ['event_type' => 'other', 'event_name' => 'removed'] + $row : $row;
-                    foreach (array_diff_key($expected, ['event_location' => '', 'event_source' => '']) as $field => $value) {
+                    foreach (array_diff_key($expected, ['uid' => 0, 'event_location' => '', 'event_source' => '']) as $field => $value) {
                         self::assertSame((string)$value, (string)($event->fields[$field] ?? (is_int($value) ? 0 : '')), $index . ' ' . $field);
                     }
                     self::assertSame($row['event_location'] === '', $event->getKey('event_location') === '');
@@ -269,11 +270,70 @@ final class GedcomExporterTest extends TestCase
         }
     }
 
+    public function testSourceDetails(): void
+    {
+        $result = $this->export($this->buildTreeWithSourceDetails(), new ExportOptions(livingPeople: LivingPeople::Complete));
+
+        $this->assertLines("2 SOUR @S7@\n3 PAGE 174/67\n3 DATA\n4 TEXT born\n5 CONT here\n3 NOTE seen\n4 CONT https://example.org/a\n3 _LINK https://example.org/a\n2 SOUR @S7@\n3 PAGE 175", $result->content);
+        self::assertSame(6, $result->counts['sourceDetails']);
+    }
+
+    public function testSourceDetailsOfLivingPeopleAreLeftOut(): void
+    {
+        self::assertStringNotContainsString('private', $this->export($this->buildTreeWithSourceDetails(), new ExportOptions())->content);
+    }
+
+    public function testSourceDetailsComeBack(): void
+    {
+        $tree = $this->buildTreeWithSourceDetails();
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            $getDetails = static fn (RecordDraft $draft): array => array_map(
+                static fn (RecordDraft $detail): array => array_filter([...$detail->fields, 'source' => substr($detail->getKey('source'), 1)], static fn (int|string $value): bool => $value !== ''),
+                $draft->sourceDetails
+            );
+            self::assertSame(['S7'], $plan->people['I1']->references['birth_name_source']['keys']);
+            foreach (['person' => $plan->people['I1'], 'marriage' => $plan->marriages[0]] as $table => $draft) {
+                $rows = array_map(
+                    static fn (array $row): array => array_filter(array_diff_key($row, ['uid' => true]), static fn (string $value): bool => $value !== ''),
+                    array_values($tree->sourceDetails[$table])[0]
+                );
+                self::assertEquals($rows, $getDetails($draft));
+            }
+        }
+    }
+
+    private function buildTreeWithSourceDetails(): FamilyTree
+    {
+        $tree = $this->buildTree();
+        $people = $tree->people;
+        $people[1]['birth_name_source'] = $people[4]['birth_name_source'] = '7';
+        $build = static fn (string $fact, string $page, string $quote = '', string $link = '', string $comment = ''): array
+            => ['uid' => 1, 'fact' => $fact, 'source' => '7', 'page' => $page, 'quote' => $quote, 'source_link' => $link, 'comment' => $comment];
+
+        return new FamilyTree(
+            $people,
+            $tree->marriages,
+            $tree->relations,
+            $tree->locations,
+            $tree->sources,
+            $tree->names,
+            $tree->links,
+            sourceDetails: [
+                'person' => [
+                    1 => [$build('name', '9'), $build('birth', '174/67', "born\nhere", 'https://example.org/a', 'seen'), $build('birth', '175')],
+                    4 => [$build('name', 'private'), $build('birth', 'private')],
+                ],
+                'marriage' => [5 => [$build('marriage', '3', '', 'https://example.org/b')]],
+            ]
+        );
+    }
+
     private function buildTreeWithNames(): FamilyTree
     {
         $tree = $this->buildTree();
         $build = static fn (string $type, string $given, string $surname, string $source = '', string $comment = ''): array
-            => ['name_type' => $type, 'given_names' => $given, 'surname' => $surname, 'name_source' => $source, 'comment' => $comment];
+            => ['uid' => crc32($type . $given), 'name_type' => $type, 'given_names' => $given, 'surname' => $surname, 'name_source' => $source, 'comment' => $comment];
 
         return new FamilyTree(
             $tree->people,
@@ -337,7 +397,7 @@ final class GedcomExporterTest extends TestCase
      */
     private function buildEventRow(string $type, array $values = []): array
     {
-        return [...['event_type' => $type, 'event_name' => '', 'event_text' => '', 'comment' => ''], ...$this->event('event'), ...$values];
+        return [...['uid' => 1, 'event_type' => $type, 'event_name' => '', 'event_text' => '', 'comment' => ''], ...$this->event('event'), ...$values];
     }
 
     public function testOnlyNamesOfLivingPeople(): void
