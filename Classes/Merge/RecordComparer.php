@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Merge;
 
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\ImportWriter;
 use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\EventTypes;
@@ -38,6 +39,8 @@ final class RecordComparer
     private array $newPeople = [];
     /** @var array<int|string, true> People without a place in the family tree, so nothing can refer to them */
     private array $missingPeople = [];
+    /** @var array<int, array{id:int|string, key:int|string}> Person and key in the file by uid of the source */
+    private array $sources = [];
     /** Record of the family tree that is compared now, and the record of the file */
     private string $table = 'person';
     private int $uid = 0;
@@ -59,7 +62,7 @@ final class RecordComparer
         $this->tree = $tree;
         $this->matches = $matches;
         $this->known = $matches->getKnownPeople();
-        $this->changes = $this->messages = [];
+        $this->changes = $this->messages = $this->sources = [];
         $this->newPeople = array_fill_keys($matches->new, true);
         $this->missingPeople = array_fill_keys([...array_keys($matches->uncertain), ...$matches->empty, ...$matches->skipped], true)
             + array_fill_keys(array_keys(array_diff_key($matches->outside, $this->known)), true);
@@ -72,8 +75,9 @@ final class RecordComparer
 
         // This adds changes, so it has to happen first.
         $newMarriages = $this->compareMarriages();
+        $knownSources = $this->compareSourceRecords();
 
-        return new Comparison($this->changes, $newMarriages, $this->findNewRelations(), $this->messages);
+        return new Comparison($this->changes, $newMarriages, $this->findNewRelations(), $this->messages, $knownSources);
     }
 
     private function comparePerson(int|string $id, RecordDraft $draft, int $uid): void
@@ -194,12 +198,56 @@ final class RecordComparer
             }
         }
         $this->comparePlace($id, $event . '_location', $draft, $row, $detail);
-        $titles = [];
-        foreach ($draft->references[$event . '_source']['keys'] ?? [] as $key) {
+        $this->compareSources($id, $event . '_source', $draft, $row, $detail);
+    }
+
+    /**
+     * Compares which sources a record has.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function compareSources(int|string $id, string $field, RecordDraft $draft, array $row, string $detail): void
+    {
+        $titles = $treeTitles = [];
+        foreach ($draft->references[$field]['keys'] ?? [] as $key) {
             $titles[$key] = (string)$this->plan->sources[$key]->fields['source'];
         }
-        $treeTitles = array_map(fn (int $uid): string => (string)($this->tree->sources[$uid]['source'] ?? ''), FamilyTree::getUids($row[$event . '_source']));
-        $this->compareItems($id, $event . '_source', $titles, $treeTitles, $detail);
+        foreach (FamilyTree::getUids($row[$field]) as $uid) {
+            $treeTitles[$uid] = (string)($this->tree->sources[$uid]['source'] ?? '');
+        }
+        $this->compareItems($id, $field, $titles, array_values($treeTitles), $detail);
+        foreach ($titles as $key => $title) {
+            foreach ($treeTitles as $uid => $treeTitle) {
+                if ($treeTitle !== '' && $this->nameComparer->normalize($title) === $this->nameComparer->normalize($treeTitle)) {
+                    $this->sources[$uid] ??= ['id' => $id, 'key' => $key];
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Compares the sources themselves. Many people can share a source, so its changes are only shown at the first one.
+     *
+     * @return array<int|string, int> Uids by key in the import plan, for sources that new records can use
+     */
+    private function compareSourceRecords(): array
+    {
+        $known = [];
+        $this->table = 'source';
+        foreach ($this->sources as $uid => ['id' => $id, 'key' => $key]) {
+            $row = $this->tree->sources[$uid];
+            $this->uid = $uid;
+            $this->draft = $this->plan->sources[$key];
+            foreach (ImportWriter::SOURCE_DETAILS as $field) {
+                $this->compareText($id, $field, (string)($this->draft->fields[$field] ?? ''), (string)($row[$field] ?? ''), (string)$row['source']);
+            }
+            if (trim((string)($this->draft->fields['s_comment'] ?? '')) === trim((string)($row['s_comment'] ?? ''))) {
+                $known[$key] ??= $uid;
+            }
+        }
+
+        return $known;
     }
 
     /**
@@ -277,12 +325,7 @@ final class RecordComparer
             if (in_array($row['name_type'], ['', NameTypes::OTHER], true) && $name->fields['name_type'] !== NameTypes::OTHER) {
                 $this->addChange($id, 'name_type', ChangeKind::MoreExact, $types->getLabel(NameTypes::OTHER), $types->getLabel((string)$name->fields['name_type']), $detail);
             }
-            $titles = [];
-            foreach ($name->references['name_source']['keys'] ?? [] as $key) {
-                $titles[$key] = (string)$this->plan->sources[$key]->fields['source'];
-            }
-            $treeTitles = array_map(fn (int $source): string => (string)($this->tree->sources[$source]['source'] ?? ''), FamilyTree::getUids($row['name_source']));
-            $this->compareItems($id, 'name_source', $titles, $treeTitles, $detail);
+            $this->compareSources($id, 'name_source', $name, $row, $detail);
             $this->compareLines($id, 'comment', (string)($name->fields['comment'] ?? ''), (string)$row['comment'], $detail);
         }
     }
@@ -545,7 +588,7 @@ final class RecordComparer
      */
     private function addChange(int|string $id, string $field, ChangeKind $kind, string $treeValue, string $fileValue, string $detail = '', array $items = [], string $text = ''): void
     {
-        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-', 'furthername' => 'f' . $this->uid . '-'][$this->table] ?? '') . $field;
+        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-', 'furthername' => 'f' . $this->uid . '-', 'source' => 's' . $this->uid . '-'][$this->table] ?? '') . $field;
         $this->changes[$id][] = new Change($key, $field, $kind, $treeValue, $fileValue, $detail, $this->table, $this->uid, $this->draft, $items, $text);
     }
 }

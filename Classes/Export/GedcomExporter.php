@@ -65,10 +65,15 @@ final class GedcomExporter
     private array $families = [];
     /** @var array<int, bool> */
     private array $living = [];
+    /** The import ignores this name. */
+    private const UNKNOWN_ARCHIVE = '[no name]';
+
     /** @var array<string, GedcomNode> Records of the used sources by identifier */
     private array $sources = [];
     /** @var array<string, string> Identifiers of sources that exist only as text */
     private array $sourceTexts = [];
+    /** @var array<string, GedcomNode> Records of the archives by name */
+    private array $archives = [];
     /** @var array<int, GedcomNode> Records of the used places by uid */
     private array $usedLocations = [];
     /** @var array<string, GedcomNode> Records of the countries and regions by name */
@@ -99,7 +104,7 @@ final class GedcomExporter
     {
         $this->tree = $tree;
         $this->options = $options;
-        $this->sources = $this->sourceTexts = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
+        $this->sources = $this->sourceTexts = $this->archives = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
         $this->eventCount = $this->furtherNameCount = 0;
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
@@ -126,6 +131,7 @@ final class GedcomExporter
             ...$personRecords,
             ...array_values($familyRecords),
             ...array_values($this->sources),
+            ...array_values($this->archives),
             ...array_values($this->photoRecords),
             ...array_values($this->usedLocations),
             ...array_values($this->areas),
@@ -624,10 +630,30 @@ final class GedcomExporter
         if (!isset($this->sources[$id])) {
             $this->sources[$id] = new GedcomNode('SOUR', '', $id);
             $this->addText($this->sources[$id], 'TITL', $source['source']);
+            // The columns are missing until the database is updated.
+            $this->addText($this->sources[$id], 'AUTH', $source['author'] ?? '');
+            $this->addText($this->sources[$id], 'PUBL', $source['publication'] ?? '');
+            $this->addArchive($this->sources[$id], trim((string)($source['archive'] ?? '')), trim((string)($source['call_number'] ?? '')));
             $this->addText($this->sources[$id], 'NOTE', $this->join("\n", $source['s_comment'], $source['source_link']));
             $this->addText($this->sources[$id], '_LINK', $source['source_link']);
         }
         $node->add('SOUR', '', $id);
+    }
+
+    /**
+     * An archive always needs a record with a name, even if only the call number is known.
+     */
+    private function addArchive(GedcomNode $source, string $name, string $callNumber): void
+    {
+        if ($name === '' && $callNumber === '') {
+            return;
+        }
+        $name = $name ?: self::UNKNOWN_ARCHIVE;
+        if (!isset($this->archives[$name])) {
+            $this->archives[$name] = new GedcomNode('REPO', '', 'R' . (count($this->archives) + 1));
+            $this->archives[$name]->add('NAME', $name);
+        }
+        $this->addText($source->add('REPO', '', $this->archives[$name]->id), 'CALN', $callNumber);
     }
 
     private function addPhotos(GedcomNode $record, int $uid): void

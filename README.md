@@ -62,6 +62,8 @@ How the data is written:
 | Type of an event, if the tag alone is ambiguous | additionally `_TYPE` with the key of the type, for example `military_service` |
 | Photos and other files | `OBJE` records with `FILE`, `TITL` and `NOTE` (description), `_ALT` (alternative text) and `_TAKEN` (date) |
 | Specific source (text) | `SOUR` record with the text as title and `_USE text`, so the import does not create a source |
+| Author and publication of a source | `AUTH` and `PUBL` |
+| Archive and call number of a source | `REPO` record with `NAME`, and `CALN` below the link to it. If only the call number is known, the name is `[no name]`. |
 | Link of a source | `_LINK`, and for other programs also the last line of `NOTE` |
 | Phone, mobile | `PHON`, with `_TYPE phone` or `mobile` |
 | "Address in use" without an address | `_INUSE Y` |
@@ -87,7 +89,7 @@ Not exported: hidden records, sources, places and names that nobody uses.
    folder for the people and the folder "Data" below it. Everybody else needs an existing folder without people.
 
 The import saves the complete file or nothing. After an update of `genealogy`, run "Analyze Database Structure" first: without the tables for
-events and further names, files with such data can not be imported and no import can be undone.
+events and further names, files with such data can not be imported and no import can be undone. The same is true for the new fields of a source.
 
 - Versions 5.5, 5.5.1 and 5.5.5, up to 10 MB (about 28,000 people)
 - Character sets UTF-8, UTF-16, ANSEL, ANSI (Windows), DOS and Macintosh. If the file names a wrong character set, the
@@ -113,7 +115,10 @@ events and further names, files with such data can not be imported and no import
   comment keeps the type of the file. Names after a marriage still belong to the marriage.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
-- Names, places and sources that already exist in the data folder are used again.
+- Names, places and sources that already exist in the data folder are used again. A source is only used again if the file does not
+  contain another author, publication, archive or call number.
+- Names of archives that tell nothing, like "Source repository" or "[no name]", are ignored. The address of an archive goes to the
+  comment of the source.
 - The uploaded file is kept in `var/gy_gedcom` until it is imported, at most one day.
 
 ### Photos
@@ -190,6 +195,11 @@ earlier, the event of the file is only added if you tick it.
 
 A further name is recognized if given names and surname are the same. Then only a missing source, a new comment and a more exact type are
 listed. Other further names are new and ticked. Further surnames also help to recognize people.
+
+### Sources
+
+If a person already has the source, its author, publication, archive and call number are compared, too. Missing values are ticked, different
+ones are not. The source is only listed at the first person who has it, but the change is valid for everybody.
 
 ### Photos
 

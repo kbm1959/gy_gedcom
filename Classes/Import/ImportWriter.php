@@ -56,6 +56,8 @@ final class ImportWriter
         'event' => ['event_location', 'event_source'],
         'furthername' => ['name_source'],
     ];
+    /** Fields of a source next to its title, comment and link */
+    public const SOURCE_DETAILS = ['author', 'publication', 'archive', 'call_number'];
     private const TEXT_FIELDS = [
         'person' => ['nickname', 'death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
         'marriage' => ['m_comment'],
@@ -63,7 +65,7 @@ final class ImportWriter
         'event' => ['comment'],
         'furthername' => ['comment'],
         'location' => ['lo_comment', 'location_link', 'latitude', 'longitude'],
-        'source' => ['s_comment', 'source_link'],
+        'source' => ['publication', 's_comment', 'source_link'],
     ];
 
     private Connection $connection;
@@ -135,6 +137,7 @@ final class ImportWriter
      * @param array<int|string, int> $knownPeople Uids of people who already exist and to whom new records may refer
      * @param array<string, array<int|string, int>> $positions Last position of the marriages and relations these people
      *     have, by table and key
+     * @param array<int|string, int> $knownSources Uids of existing sources by key, even if the file tells more about them
      * @param bool $useSimilarPlaces Whether an existing place is used if it only tells more than the one in the file
      * @return array<string, array<int|string, int>> Uids of the new records by table and key. People have their
      *     identifier in the file as key.
@@ -147,6 +150,7 @@ final class ImportWriter
         array $files = [],
         array $knownPeople = [],
         array $positions = [],
+        array $knownSources = [],
         bool $useSimilarPlaces = false
     ): array
     {
@@ -159,7 +163,7 @@ final class ImportWriter
             $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder, $plan->nameDetails[$table] ?? []);
         }
         $this->writePlaces($plan->places, $dataFolder, $useSimilarPlaces);
-        $this->writeSources($plan->sources, $dataFolder);
+        $this->writeSources($plan->sources, $dataFolder, $knownSources);
         $this->writePeople($plan, $folder, $unknown, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
@@ -289,17 +293,28 @@ final class ImportWriter
     }
 
     /**
+     * Uses an existing source if title and comment are the same, and if the file does not tell anything else about it.
+     *
      * @param array<int|string, RecordDraft> $sources
+     * @param array<int|string, int> $knownSources
      */
-    private function writeSources(array $sources, int $dataFolder): void
+    private function writeSources(array $sources, int $dataFolder, array $knownSources): void
     {
         $getKey = static fn (array $row): string => trim((string)$row['source']) . "\n" . trim((string)($row['s_comment'] ?? ''));
         $existing = [];
         foreach ($this->fetch('source', $dataFolder) as $row) {
-            $existing[$getKey($row)] ??= (int)$row['uid'];
+            $existing[$getKey($row)][] = $row;
         }
         foreach ($sources as $key => $source) {
-            $this->uids['source'][$key] = $existing[$getKey($source->fields)] ?? $this->create('source', $dataFolder, (string)$key, $source->fields);
+            $uid = $knownSources[$key] ?? null;
+            foreach ($uid === null ? $existing[$getKey($source->fields)] ?? [] : [] as $row) {
+                $details = array_filter(array_intersect_key($source->fields, array_fill_keys(self::SOURCE_DETAILS, true)), static fn (int|string $text): bool => $text !== '');
+                if (array_filter($details, static fn (int|string $text, string $field): bool => trim((string)$text) !== trim((string)($row[$field] ?? '')), ARRAY_FILTER_USE_BOTH) === []) {
+                    $uid = (int)$row['uid'];
+                    break;
+                }
+            }
+            $this->uids['source'][$key] = $uid ?? $this->create('source', $dataFolder, (string)$key, $source->fields);
         }
     }
 

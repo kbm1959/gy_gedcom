@@ -112,7 +112,7 @@ final class MergeService
             $messages = $photoTarget === null ? [] : $this->photoStorage->store($plan->additions, $file, $photoTarget['folder'], $newFiles, $plan->files);
             $files = $newFiles + $plan->files;
             $connection->beginTransaction();
-            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, $files, $plan->knownPeople, $plan->positions, true);
+            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, $files, $plan->knownPeople, $plan->positions, $plan->knownSources, true);
             $remark = $fileName . ', ' . date('d.m.Y', $GLOBALS['EXEC_TIME']) . ':';
             $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $unknown);
             $records += array_filter(['sys_file' => $newFiles]);

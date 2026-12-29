@@ -80,8 +80,8 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(1880, $person->events[0]->fields['event_year']);
         self::assertSame('New York|0|220|0', $person->events[0]->getKey('event_location'));
         self::assertSame(1, $person->fields['deceased']);
-        self::assertSame('AUTH: Pfarrer (GEDCOM: AUTH)', $plan->sources['S1']->fields['s_comment']);
-        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE'], array_column($plan->withoutField, 'path'));
+        self::assertSame('Pfarrer', $plan->sources['S1']->fields['author']);
+        self::assertSame(['INDI.BIRT.SOUR.PAGE'], array_column($plan->withoutField, 'path'));
     }
 
     public function testNicknames(): void
@@ -581,6 +581,35 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(255, mb_strlen((string)$plan->sources['S1']->fields['source']));
         self::assertSame(str_repeat('a', 300), $plan->sources['S1']->fields['s_comment']);
         self::assertStringContainsString('ASSO: @9@, Freund (GEDCOM: ASSO)', (string)$plan->people['1']->fields['comment']);
+    }
+
+    /**
+     * @param array<string, string> $expected
+     */
+    #[DataProvider('sources')]
+    public function testSources(string $lines, array $expected): void
+    {
+        $repositories = "\n0 @R1@ REPO\n1 NAME State Archive\n1 ADDR Main Street 1\n1 PHON\n0 @R2@ REPO\n1 NAME [no name]\n0 @R3@ REPO\n1 NAME Source repository";
+        $plan = $this->plan("0 @S1@ SOUR\n1 TITL Book\n" . $lines . "\n0 @S2@ SOUR\n1 TITL Other\n1 REPO @R1@" . $repositories);
+
+        self::assertSame(['source' => 'Book'] + $expected, array_filter($plan->sources['S1']->fields));
+        // The address belongs to every source of the archive.
+        self::assertSame(['source' => 'Other', 'archive' => 'State Archive', 's_comment' => 'REPO, ADDR: Main Street 1 (GEDCOM: REPO.ADDR)'], $plan->sources['S2']->fields);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function sources(): iterable
+    {
+        yield 'author and publication' => ["1 AUTH Anna\n2 CONT Eisen\n1 PUBL Trier\n2 CONT 1880", ['author' => 'Anna Eisen', 'publication' => "Trier\n1880"]];
+        yield 'archive' => ["1 REPO @R1@\n2 CALN 12/3\n3 MEDI book", ['archive' => 'State Archive', 'call_number' => '12/3', 's_comment' => "REPO, CALN, MEDI: book (GEDCOM: REPO.CALN.MEDI)\n\nREPO, ADDR: Main Street 1 (GEDCOM: REPO.ADDR)"]];
+        yield 'archive as text' => ['1 REPO Parish', ['archive' => 'Parish']];
+        yield 'names without meaning' => ["1 REPO @R2@\n2 CALN 5", ['call_number' => '5']];
+        yield 'standard name of a program' => ['1 REPO @R3@', []];
+        yield 'missing record' => ['1 REPO @R9@', ['s_comment' => 'REPO: @R9@ (GEDCOM: REPO)']];
+        yield 'two archives' => ["1 REPO @R3@\n1 REPO @R1@", ['s_comment' => 'REPO: State Archive (GEDCOM: REPO)']];
+        yield 'long author' => ['1 AUTH ' . str_repeat('a', 300), ['author' => str_repeat('a', 254) . '…', 's_comment' => str_repeat('a', 300)]];
     }
 
     public function testTextSourcesOfOwnFiles(): void

@@ -75,7 +75,7 @@ final class MergePlanner
             $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
         }
 
-        return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates), array_intersect_key($files, $additions->media));
+        return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates), array_intersect_key($files, $additions->media), $comparison->knownSources);
     }
 
     /**

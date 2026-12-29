@@ -12,7 +12,7 @@ use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 /**
- * Changes people, marriages and events of the family tree and records the old values for {@see MergeUndo}
+ * Changes people, marriages, events, further names and sources of the family tree and records the old values for {@see MergeUndo}
  *
  * Call this in a transaction, after the ImportWriter has saved the new records.
  *
@@ -65,7 +65,7 @@ final class MergeWriter
             $photos[$plan->knownPeople[$id]] = array_values(array_filter($photosOfPerson, static fn (array $photo): bool => isset($files[$photo['media']])));
         }
         $photos = array_filter($photos);
-        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => [], 'furthername' => []];
+        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => [], 'furthername' => [], 'source' => $tree->sources];
         foreach ($tree->events as $eventsByOwner) {
             foreach ($eventsByOwner as $events) {
                 $rows['event'] += array_column($events, null, 'uid');
@@ -79,6 +79,7 @@ final class MergeWriter
             'marriage' => array_fill_keys(array_keys($counters['marriage'] ?? []), []),
             'event' => [],
             'furthername' => [],
+            'source' => [],
         ];
         foreach ($plan->updates as $change) {
             $changes[$change->table][$change->uid][] = $change;

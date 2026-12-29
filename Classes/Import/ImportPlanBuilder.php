@@ -37,6 +37,8 @@ final class ImportPlanBuilder
         EventTypes::COUPLE => ['ANUL', 'CENS', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS'],
     ];
     private const MAX_NAME_LENGTH = 255;
+    /** Names some programs write for an unknown archive, the last one also the export of this extension */
+    private const EMPTY_ARCHIVES = ['source repository', 'repository', 'unknown', 'no name'];
     private const MAX_EVENT_NAME_LENGTH = 100;
     private const MAX_NICKNAME_LENGTH = 100;
     private const MAX_EXAMPLE_LENGTH = 120;
@@ -203,6 +205,9 @@ final class ImportPlanBuilder
         if ($source->getValue('_USE') === 'text') {
             $this->take($source, '_USE');
         }
+        $this->addSourceText($draft, 'author', $this->toLine($this->take($source, 'AUTH')));
+        $draft->addText('publication', $this->take($source, 'PUBL'));
+        $archive = $this->addArchive($draft, $source);
         $this->addNotes($draft, 's_comment', $source);
         $link = trim($source->getValue('_LINK'));
         if (preg_match('#^https?://\S+$#', $link) === 1) {
@@ -215,6 +220,42 @@ final class ImportPlanBuilder
             }
         }
         $this->addRest($draft, 's_comment', $source);
+        if ($archive !== null) {
+            // The address of the archive
+            $this->addRest($draft, 's_comment', $archive, ['REPO'], 'SOUR');
+        }
+    }
+
+    /**
+     * Reads the first archive of a source. Further ones stay for the comment.
+     *
+     * @return GedcomNode|null Record of the archive
+     */
+    private function addArchive(RecordDraft $draft, GedcomNode $source): ?GedcomNode
+    {
+        $node = $source->first('REPO');
+        $record = $node === null || $node->pointer === '' ? null : $this->document->find($node->pointer, 'REPO');
+        if ($node === null || ($node->pointer !== '' && $record === null)) {
+            return null;
+        }
+        $this->use($node);
+        $name = $this->toLine($record === null ? $node->value : $this->take($record, 'NAME'));
+        if (!in_array(mb_strtolower(trim($name, '[]()<>? ')), ['', ...self::EMPTY_ARCHIVES], true)) {
+            $this->addSourceText($draft, 'archive', $name);
+        }
+        $this->addSourceText($draft, 'call_number', $this->toLine($this->take($node, 'CALN')));
+
+        return $record;
+    }
+
+    /**
+     * Texts that are too long are also in the comment.
+     */
+    private function addSourceText(RecordDraft $draft, string $field, string $text): void
+    {
+        $short = $this->shorten($text, self::MAX_NAME_LENGTH);
+        $draft->addText($field, $short);
+        $draft->addText('s_comment', $short === $text ? '' : $text);
     }
 
     /**

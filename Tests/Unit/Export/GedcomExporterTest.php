@@ -160,6 +160,32 @@ final class GedcomExporterTest extends TestCase
         }
     }
 
+    public function testDetailsOfSources(): void
+    {
+        $tree = $this->buildTree();
+        $details = [
+            7 => ['author' => 'Anna Eisen', 'publication' => "Trier\n1880", 'archive' => 'Pfarramt Wadern', 'call_number' => '12/3'],
+            8 => ['author' => '', 'publication' => '', 'archive' => 'Pfarramt Wadern', 'call_number' => ''],
+            9 => ['author' => '', 'publication' => '', 'archive' => '', 'call_number' => '5'],
+        ];
+        $sources = [];
+        foreach ($details as $uid => $fields) {
+            $sources[$uid] = ['uid' => $uid, 'source' => 'Book ' . $uid, 's_comment' => '', 'source_link' => ''] + $fields;
+        }
+        $people = $tree->people;
+        $people[2] = [...$people[2], 'birth_source' => '7,8,9'];
+        foreach (GedcomVersion::cases() as $version) {
+            $text = $this->export(new FamilyTree($people, [], [], $tree->locations, $sources, $tree->names, $tree->links), new ExportOptions($version, LivingPeople::Complete))->content;
+            $this->assertLines("0 @S7@ SOUR\n1 TITL Book 7\n1 AUTH Anna Eisen\n1 PUBL Trier\n2 CONT 1880\n1 REPO @R1@\n2 CALN 12/3", $text);
+            $this->assertLines("0 @S8@ SOUR\n1 TITL Book 8\n1 REPO @R1@\n0 @S9@ SOUR\n1 TITL Book 9\n1 REPO @R2@\n2 CALN 5\n0 @R1@ REPO\n1 NAME Pfarramt Wadern\n0 @R2@ REPO\n1 NAME [no name]", $text);
+            $plan = TestEnvironment::plan(TestEnvironment::parse($text));
+            foreach ($details as $uid => $fields) {
+                self::assertEquals(['source' => 'Book ' . $uid] + array_filter($fields), array_filter($plan->sources['S' . $uid]->fields));
+            }
+            self::assertSame([], $plan->withoutField);
+        }
+    }
+
     public function testEvents(): void
     {
         $text = $this->export($this->buildTreeWithEvents(), new ExportOptions(livingPeople: LivingPeople::Complete))->content;

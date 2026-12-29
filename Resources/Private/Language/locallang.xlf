@@ -765,6 +765,9 @@
 			<trans-unit id="merge.plan.changedNames" resname="merge.plan.changedNames">
 				<source>further names of the family tree are changed</source>
 			</trans-unit>
+			<trans-unit id="merge.plan.changedSources" resname="merge.plan.changedSources">
+				<source>sources of the family tree are changed</source>
+			</trans-unit>
 			<trans-unit id="merge.plan.newRelations" resname="merge.plan.newRelations">
 				<source>further relations are added</source>
 			</trans-unit>
@@ -899,6 +902,18 @@
 			</trans-unit>
 			<trans-unit id="merge.field.event_text" resname="merge.field.event_text">
 				<source>Description of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.author" resname="merge.field.author">
+				<source>Author of the source</source>
+			</trans-unit>
+			<trans-unit id="merge.field.publication" resname="merge.field.publication">
+				<source>Publication of the source</source>
+			</trans-unit>
+			<trans-unit id="merge.field.archive" resname="merge.field.archive">
+				<source>Archive of the source</source>
+			</trans-unit>
+			<trans-unit id="merge.field.call_number" resname="merge.field.call_number">
+				<source>Call number of the source</source>
 			</trans-unit>
 			<trans-unit id="merge.field.newName" resname="merge.field.newName">
 				<source>Further name</source>

@@ -143,6 +143,16 @@ final class RecordComparerTest extends TestCase
         self::assertSame(['birth_location difference: Wadern > Trier'], $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n1 BIRT\n2 PLAC Trier")['changes']);
     }
 
+    public function testSourcesAreComparedOnce(): void
+    {
+        $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n1 NAME Anna /Hof/\n2 SOUR @S@\n1 EMIG\n2 DATE 1880\n2 SOUR @S@\n0 @S@ SOUR\n1 TITL book\n1 AUTH Peter\n1 PUBL 1880\n1 REPO @R@\n2 CALN 5\n0 @R@ REPO\n1 NAME trier";
+
+        self::assertSame(
+            ['event_source addition:  > book', 'name_type moreExact: Other name > Auch bekannt als', 'author difference: Anna > Peter', 'publication addition:  > 1880', 'call_number addition:  > 5'],
+            $this->compare($file)['changes']
+        );
+    }
+
     public function testMarriages(): void
     {
         $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n1 SEX F\n0 @B@ INDI\n1 NAME Peter /Selmer/\n1 SEX M\n0 @F1@ FAM\n1 HUSB @B@\n1 WIFE @A@\n1 MARR\n2 DATE 1870";
@@ -179,7 +189,7 @@ final class RecordComparerTest extends TestCase
             [9 => ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
             [],
             [5 => ['uid' => 5, 'city' => 'Wadern', 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
-            [6 => ['uid' => 6, 'source' => 'Book']],
+            [6 => ['uid' => 6, 'source' => 'Book', 'author' => 'Anna', 'archive' => 'Trier']],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
             ['first_name' => [1 => [1], 2 => [2]]],
             events: [

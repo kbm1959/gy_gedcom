@@ -19,6 +19,7 @@ final class MergePlan
      * @param list<Change> $updates
      * @param list<string> $loop Names of people who would become their own ancestors
      * @param array<string, int> $files Uids of the photos that already exist in the family tree, by key in the additions
+     * @param array<int|string, int> $knownSources The same for sources
      */
     public function __construct(
         public readonly ImportPlan $additions,
@@ -26,7 +27,8 @@ final class MergePlan
         public readonly array $positions,
         public readonly array $updates,
         public readonly array $loop,
-        public readonly array $files = []
+        public readonly array $files = [],
+        public readonly array $knownSources = []
     ) {
     }
 
@@ -35,7 +37,7 @@ final class MergePlan
      */
     public function getCounts(): array
     {
-        $changed = ['person' => [], 'marriage' => [], 'event' => [], 'furthername' => []];
+        $changed = ['person' => [], 'marriage' => [], 'event' => [], 'furthername' => [], 'source' => []];
         foreach ($this->updates as $change) {
             $changed[$change->table][$change->uid] = true;
         }
@@ -53,6 +55,7 @@ final class MergePlan
             'changedEvents' => count($changed['event']),
             'newNames' => count($this->additions->furtherNames),
             'changedNames' => count($changed['furthername']),
+            'changedSources' => count($changed['source']),
             'newRelations' => count($this->additions->relations),
             'photos' => array_sum(array_map(count(...), $this->additions->photos)),
         ];
