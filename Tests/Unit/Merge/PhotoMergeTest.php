@@ -7,6 +7,7 @@ namespace KBM\GyGedcom\Tests\Unit\Merge;
 use KBM\GyGedcom\Import\ImportFile;
 use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
+use KBM\GyGedcom\Merge\EventMatcher;
 use KBM\GyGedcom\Merge\MatchResult;
 use KBM\GyGedcom\Merge\MergePlanner;
 use KBM\GyGedcom\Merge\NameComparer;
@@ -61,7 +62,7 @@ final class PhotoMergeTest extends TestCase
         self::assertCount(3, $file->hashes);
 
         $matches = new MatchResult(['A' => new PersonMatch('A', 1, 20.0, [], [])], [], ['B'], []);
-        $compare = static fn (FamilyTree $tree) => (new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter())))->compare($plan, $tree, $matches, $files);
+        $compare = static fn (FamilyTree $tree) => (new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()), new EventMatcher(new NameComparer(), new PersonDescriber(new DateFormatter()))))->compare($plan, $tree, $matches, $files);
         $getPhotos = static fn (array $changes): array => array_values(array_filter($changes, static fn ($change): bool => $change->photo !== null));
         $comparison = $compare($getTree(1));
         $changes = $getPhotos($comparison->changes['A']);

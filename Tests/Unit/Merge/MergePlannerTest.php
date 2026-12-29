@@ -13,6 +13,7 @@ use KBM\GyGedcom\Merge\MergePlan;
 use KBM\GyGedcom\Merge\MergePlanner;
 use KBM\GyGedcom\Merge\PersonMatch;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 use PHPUnit\Framework\TestCase;
 
@@ -47,6 +48,22 @@ final class MergePlannerTest extends TestCase
         self::assertCount(1, $additions->people['N']->events);
         self::assertSame(['Boston'], array_column(array_column($additions->places, 'fields'), 'city'));
         self::assertSame(['List'], array_column(array_column($additions->sources, 'fields'), 'source'));
+    }
+
+    public function testEventsOfKnownPeople(): void
+    {
+        $file = TestEnvironment::plan(TestEnvironment::parseRecords("0 @A@ INDI\n1 EMIG\n2 PLAC Boston\n1 EMIG\n2 PLAC Trier\n1 EMIG\n2 PLAC Wadern"));
+        $changes = [];
+        foreach ($file->people['A']->events as $index => $event) {
+            $kind = $index === 2 ? ChangeKind::Difference : ChangeKind::Addition;
+            $changes[] = new Change('v' . $index, $index === 2 ? 'similarEvent' : 'newEvent', $kind, '', 'x', uid: 1, draft: $event);
+        }
+        $plan = $this->plan($file, ['A' => 1], [], [], ['A' => $changes]);
+
+        self::assertSame([['person', 1, 8], ['person', 1, 9]], array_map(static fn (array $event): array => [$event['table'], $event['uid'], $event['sorting']], $plan->additions->events));
+        self::assertSame(['Boston', 'Trier'], array_column(array_column($plan->additions->places, 'fields'), 'city'));
+        self::assertSame([], $plan->updates);
+        self::assertSame(2, $plan->getCounts()['newEvents']);
     }
 
     public function testChanges(): void
@@ -95,7 +112,8 @@ final class MergePlannerTest extends TestCase
     {
         $tree = new FamilyTree(
             [1 => ['uid' => 1, 'label_name' => 'Selmer, Peter', 'father' => '2', 'mother' => ''], 2 => ['uid' => 2, 'label_name' => 'Selmer, Karl', 'father' => '', 'mother' => '']],
-            [5 => ['uid' => 5, 'self' => '8', 'spouse' => '1', 'sorting_self' => 7, 'sorting_spouse' => 3]]
+            [5 => ['uid' => 5, 'self' => '8', 'spouse' => '1', 'sorting_self' => 7, 'sorting_spouse' => 3]],
+            events: [EventTypes::PERSON => [1 => [['uid' => 3, 'sorting' => 7]]]]
         );
         $matches = [];
         foreach ($certain as $id => $uid) {

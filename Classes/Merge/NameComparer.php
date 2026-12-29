@@ -124,6 +124,24 @@ final class NameComparer
     }
 
     /**
+     * Leaves only letters and numbers, so different spaces, commas or accents are no change.
+     */
+    public function normalize(string $text): string
+    {
+        return preg_replace('/[^a-z0-9]+/', '', $this->fold($text)) ?? '';
+    }
+
+    /**
+     * Programs write a different number of parts, for example "Boston" and "Boston, Suffolk, MA, USA", or use other
+     * characters, for example "Washington D.C." and "Washington, DC".
+     */
+    public function isSamePlace(string $one, string $two): bool
+    {
+        return $this->normalize($one) === $this->normalize($two)
+            || $this->normalize(explode(',', $one)[0]) === $this->normalize(explode(',', $two)[0]);
+    }
+
+    /**
      * @return list<string>
      */
     public function splitGivenName(string $name): array

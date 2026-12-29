@@ -185,6 +185,7 @@
 				<f:translate key="{labels}merge.field.{change.field}" /><f:if condition="{change.detail}"> ({change.detail})</f:if>:
 				<f:if condition="{change.kind.value} == 'addition'">
 					<f:then>{change.fileValue -> f:format.nl2br()}</f:then>
+					<f:else if="{change.field} == 'similarEvent'">{change.fileValue} (<f:translate key="{labels}merge.similarEvent" />: {change.treeValue})</f:else>
 					<f:else>{change.treeValue} → {change.fileValue}</f:else>
 				</f:if>
 			</label>

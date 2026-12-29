@@ -178,8 +178,9 @@ The points are at the beginning of `PersonMatcher`, the variants of given names 
 
 ### Events
 
-New people and new couples get their events. Events of people and couples who already exist are not added yet: the page and the report
-of the merge list them.
+An event is recognized if its type is the same, if date, place or text agrees, and if nothing contradicts. Then only missing and more
+exact values are listed. Other events are new and ticked. If the family tree has a similar event, for example an emigration one year
+earlier, the event of the file is only added if you tick it.
 
 ### Photos
 

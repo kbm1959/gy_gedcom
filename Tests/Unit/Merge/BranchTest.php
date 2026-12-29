@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Tests\Unit\Merge;
 
 use KBM\GyGedcom\Gedcom\DateFormatter;
 use KBM\GyGedcom\Merge\Branch;
+use KBM\GyGedcom\Merge\EventMatcher;
 use KBM\GyGedcom\Merge\MatchResult;
 use KBM\GyGedcom\Merge\NameComparer;
 use KBM\GyGedcom\Merge\PersonDescriber;
@@ -64,7 +65,7 @@ final class BranchTest extends TestCase
         $plan = TestEnvironment::plan(TestEnvironment::parseRecords(self::FILE));
         $match = static fn (int $id, int $uid): PersonMatch => new PersonMatch((string)$id, $uid, 20.0, [], []);
         // Only 3 is merged and new. Both parents are known, 5 is not.
-        $result = (new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter())))->compare(
+        $result = (new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()), new EventMatcher(new NameComparer(), new PersonDescriber(new DateFormatter()))))->compare(
             $plan,
             new FamilyTree([11 => ['uid' => 11], 12 => ['uid' => 12]]),
             new MatchResult([], [], [3], [], [], [1 => $match(1, 11), 2 => $match(2, 12), 4 => null, 5 => null, 6 => null, 7 => null])

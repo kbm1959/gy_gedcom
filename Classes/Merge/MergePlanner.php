@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Merge;
 
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\RecordDraft;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 
 /**
@@ -37,12 +38,16 @@ final class MergePlanner
             }
         }
 
-        $updates = $refused = [];
+        $updates = $refused = $newEvents = [];
         foreach ($comparison->changes as $id => $changes) {
             foreach ($changes as $change) {
                 if ($change->field === 'partner') {
                     if (!$change->isTaken) {
                         $refused[] = $change->draft;
+                    }
+                } elseif (in_array($change->field, ['newEvent', 'similarEvent'], true)) {
+                    if ($change->isTaken) {
+                        $newEvents[] = $change;
                     }
                 } elseif ($change->isTaken && $change->photo !== null) {
                     $additions->photos[$id][] = $change->photo;
@@ -59,12 +64,29 @@ final class MergePlanner
         foreach ($comparison->newRelations as $index) {
             $additions->relations[] = $plan->relations[$index];
         }
+        $this->addEvents($additions, $tree, $newEvents);
         $this->addUsedRecords($plan, $additions, $updates);
         foreach ($additions->photos as $photos) {
             $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
         }
 
         return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates), array_intersect_key($files, $additions->media));
+    }
+
+    /**
+     * Adds events to people and marriages of the family tree, after the events they already have.
+     *
+     * @param list<Change> $changes
+     */
+    private function addEvents(ImportPlan $additions, FamilyTree $tree, array $changes): void
+    {
+        $sorting = [];
+        foreach ($changes as $change) {
+            $rows = $tree->events[$change->table === 'person' ? EventTypes::PERSON : EventTypes::COUPLE][$change->uid] ?? [];
+            $position = $sorting[$change->table][$change->uid] ?? max([0, ...array_map(intval(...), array_column($rows, 'sorting'))]);
+            $sorting[$change->table][$change->uid] = ++$position;
+            $additions->events[] = ['table' => $change->table, 'uid' => $change->uid, 'sorting' => $position, 'draft' => $change->draft ?? throw new \LogicException('No event', 1798560004)];
+        }
     }
 
     /**
@@ -75,7 +97,7 @@ final class MergePlanner
     private function addUsedRecords(ImportPlan $plan, ImportPlan $additions, array $updates): void
     {
         $references = [];
-        foreach ([...$additions->people, ...$additions->marriages] as $draft) {
+        foreach ([...$additions->people, ...$additions->marriages, ...array_column($additions->events, 'draft')] as $draft) {
             foreach ([$draft, ...$draft->events] as $record) {
                 array_push($references, ...array_values($record->references));
             }

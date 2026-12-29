@@ -162,6 +162,9 @@ final class ImportWriter
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
         $this->writeEvents('person', $plan->people, $dataFolder);
         $this->writeEvents('marriage', $plan->marriages, $dataFolder);
+        foreach ($plan->events as $index => ['table' => $table, 'uid' => $uid, 'sorting' => $sorting, 'draft' => $event]) {
+            $this->create('event', $dataFolder, 'known:' . $index, $this->buildRow('event', $event) + [$table => $uid, 'sorting' => $sorting]);
+        }
 
         return $this->created;
     }

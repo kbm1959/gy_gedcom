@@ -483,9 +483,6 @@
 			<trans-unit id="error.photoFolder" resname="error.photoFolder">
 				<source>Nothing was saved. The folder "%s" for the photos is not valid, or you may not save files there.</source>
 			</trans-unit>
-			<trans-unit id="message.eventNotMerged" resname="message.eventNotMerged">
-				<source>Events of known people and couples can not be merged yet. Please add them by hand if you need them</source>
-			</trans-unit>
 			<trans-unit id="message.mediaNotInFile" resname="message.mediaNotInFile">
 				<source>Photos and other files. They are not part of a GEDCOM file. To import them, select a ZIP file with the GEDCOM file and the photos.</source>
 			</trans-unit>
@@ -750,6 +747,12 @@
 			<trans-unit id="merge.plan.changedMarriages" resname="merge.plan.changedMarriages">
 				<source>marriages or partnerships are changed</source>
 			</trans-unit>
+			<trans-unit id="merge.plan.newEvents" resname="merge.plan.newEvents">
+				<source>events are added to people and couples of the family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedEvents" resname="merge.plan.changedEvents">
+				<source>events of the family tree are changed</source>
+			</trans-unit>
 			<trans-unit id="merge.plan.newRelations" resname="merge.plan.newRelations">
 				<source>further relations are added</source>
 			</trans-unit>
@@ -863,6 +866,27 @@
 			</trans-unit>
 			<trans-unit id="merge.refused" resname="merge.refused">
 				<source>The selected person does not exist or is already assigned to somebody else.</source>
+			</trans-unit>
+			<trans-unit id="merge.field.newEvent" resname="merge.field.newEvent">
+				<source>New event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.similarEvent" resname="merge.field.similarEvent">
+				<source>New event, although there is a similar one</source>
+			</trans-unit>
+			<trans-unit id="merge.similarEvent" resname="merge.similarEvent">
+				<source>already in the family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.field.event" resname="merge.field.event">
+				<source>Date of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.event_location" resname="merge.field.event_location">
+				<source>Place of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.event_source" resname="merge.field.event_source">
+				<source>Source of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.event_text" resname="merge.field.event_text">
+				<source>Description of the event</source>
 			</trans-unit>
 			<trans-unit id="merge.field.married" resname="merge.field.married">
 				<source>Married</source>

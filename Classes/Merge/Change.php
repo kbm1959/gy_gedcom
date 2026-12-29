@@ -24,8 +24,8 @@ final class Change
      * @param string $key Unique for this person of the file
      * @param string $field Name of the field, also the key of the label "merge.field.<key>"
      * @param string $detail For example the name of the partner of a marriage
-     * @param string $table "person" or "marriage"
-     * @param int $uid Record of the family tree that is changed
+     * @param string $table "person", "marriage" or "event"
+     * @param int $uid Record of the family tree that is changed. For a new event, table and uid are its person or marriage
      * @param RecordDraft|null $draft Record of the file the value comes from
      * @param array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string, entry:string}|null $photo Photo of the import plan with its path in the uploaded file
      * @param list<string> $items Keys of the draft that are added to the field, if it can contain several records

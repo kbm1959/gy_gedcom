@@ -35,7 +35,7 @@ final class MergePlan
      */
     public function getCounts(): array
     {
-        $changed = ['person' => [], 'marriage' => []];
+        $changed = ['person' => [], 'marriage' => [], 'event' => []];
         foreach ($this->updates as $change) {
             $changed[$change->table][$change->uid] = true;
         }
@@ -49,6 +49,8 @@ final class MergePlan
             'values' => count($this->updates),
             'newMarriages' => count($this->additions->marriages),
             'changedMarriages' => count($changed['marriage']),
+            'newEvents' => count($this->additions->events),
+            'changedEvents' => count($changed['event']),
             'newRelations' => count($this->additions->relations),
             'photos' => array_sum(array_map(count(...), $this->additions->photos)),
         ];

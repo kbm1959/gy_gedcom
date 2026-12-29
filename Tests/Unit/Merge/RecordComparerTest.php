@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Tests\Unit\Merge;
 
 use KBM\GyGedcom\Gedcom\DateFormatter;
-use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Merge\Change;
+use KBM\GyGedcom\Merge\EventMatcher;
 use KBM\GyGedcom\Merge\MatchResult;
 use KBM\GyGedcom\Merge\NameComparer;
 use KBM\GyGedcom\Merge\PersonDescriber;
@@ -15,6 +15,7 @@ use KBM\GyGedcom\Merge\RecordComparer;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class RecordComparerTest extends TestCase
@@ -58,12 +59,42 @@ final class RecordComparerTest extends TestCase
         ], $result['changes']);
     }
 
-    public function testNewEventsAreReported(): void
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('events')]
+    public function testEvents(string $lines, array $expected): void
     {
-        $result = $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n1 EMIG\n2 TYPE by ship\n2 DATE 1880\n1 EMIG\n2 DATE 1890\n2 PLAC Trier\n1 EVEN\n2 TYPE Arrival\n2 DATE 1891");
+        self::assertSame($expected, $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n" . $lines)['changes']);
+    }
 
-        self::assertSame([], $result['changes']);
-        self::assertSame(['eventNotMerged Anna Eisen: Emigration – 1890, Trier', 'eventNotMerged Anna Eisen: Arrival – 1891'], $result['messages']);
+    /**
+     * The person already emigrated by ship in 1880, with the comment "Known line."
+     *
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function events(): iterable
+    {
+        yield 'same' => ["1 EMIG\n2 TYPE by ship\n2 DATE 1880\n2 NOTE Known line.", []];
+        yield 'less exact' => ["1 EMIG\n2 DATE ABT 1880", []];
+        yield 'more exact' => ["1 EMIG\n2 TYPE by ship from Bremen\n2 DATE MAY 1880\n2 PLAC Trier\n2 SOUR List\n2 NOTE new line", [
+            'event moreExact: 1880 > MAY 1880', 'event_location addition:  > Trier', 'event_source addition:  > List',
+            'event_text moreExact: By ship > by ship from Bremen', 'comment addition:  > new line',
+        ]];
+        yield 'another time' => ["1 EMIG\n2 DATE 1890\n2 PLAC Trier", ['newEvent addition:  > Emigration, 1890, Trier']];
+        yield 'another type' => ["1 EVEN\n2 TYPE Arrival\n2 DATE 1880", ['newEvent addition:  > Arrival, 1880']];
+        yield 'one year later' => ["1 EMIG\n2 DATE 1881", ['similarEvent difference: Emigration, By ship, 1880 > Emigration, 1881']];
+        yield 'another text' => ["1 EMIG\n2 TYPE on foot\n2 DATE 1880", ['similarEvent difference: Emigration, By ship, 1880 > Emigration, on foot, 1880']];
+        yield 'nothing in common' => ["1 EMIG\n2 PLAC Trier", ['similarEvent difference: Emigration, By ship, 1880 > Emigration, Trier']];
+        yield 'a timespan is no day' => ["1 EMIG\n2 DATE FROM 1880 TO 1881", ['similarEvent difference: Emigration, By ship, 1880 > Emigration, FROM 1880 TO 1881']];
+        yield 'only the best one is the same' => ["1 EMIG\n2 DATE 1880\n1 EMIG\n2 TYPE by ship\n2 DATE 1880", ['similarEvent difference: Emigration, By ship, 1880 > Emigration, 1880']];
+    }
+
+    public function testEventsOfCouples(): void
+    {
+        $changes = $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n0 @B@ INDI\n1 NAME Peter /Selmer/\n0 @F@ FAM\n1 HUSB @B@\n1 WIFE @A@\n1 MARR Y\n1 ENGA\n2 DATE 3 MAY 1869\n1 EVEN\n2 TYPE Separation\n2 DATE 1880", [], ['B' => 2]);
+
+        self::assertSame(['event moreExact: 1869 > 3 MAY 1869', 'newEvent addition:  > Separation, 1880'], $changes['otherChanges']);
     }
 
     public function testDeceasedIsOnlyAddedWithoutYear(): void
@@ -103,7 +134,7 @@ final class RecordComparerTest extends TestCase
     /**
      * @param list<string> $new
      * @param array<string, int> $matches
-     * @return array{messages:list<string>, changes:list<string>, otherChanges:list<string>, newMarriages:int}
+     * @return array{changes:list<string>, otherChanges:list<string>, newMarriages:int}
      */
     private function compare(string $records, array $new = [], array $matches = []): array
     {
@@ -113,6 +144,7 @@ final class RecordComparerTest extends TestCase
                 $events[$event . '_' . $part] = 0;
             }
         }
+        $event = ['event_name' => ''] + array_fill_keys(array_map(static fn (string $part): string => 'event_' . $part, ['day', 'month', 'year', 'day_two', 'month_two', 'year_two', 'precision']), 0) + ['event_location' => '', 'event_source' => ''];
         $person = $events + array_fill_keys(['title', 'nickname', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
         $tree = new FamilyTree(
             [
@@ -125,17 +157,20 @@ final class RecordComparerTest extends TestCase
             [],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
             ['first_name' => [1 => [1], 2 => [2]]],
-            events: [EventTypes::PERSON => [1 => [['event_type' => 'emigration', 'event_name' => '', 'event_text' => 'By ship', 'event_year' => 1880]]]],
+            events: [
+                EventTypes::PERSON => [1 => [['uid' => 20, 'event_type' => 'emigration', 'event_text' => 'By ship', 'event_year' => 1880, 'comment' => 'Known line.'] + $event]],
+                EventTypes::COUPLE => [9 => [['uid' => 21, 'event_type' => 'engagement', 'event_text' => '', 'event_year' => 1869, 'comment' => ''] + $event]],
+            ],
             eventTypes: TestEnvironment::eventTypes()
         );
         $certain = array_map(static fn (int $uid): PersonMatch => new PersonMatch('A', $uid, 20.0, [], []), ['A' => 1] + $matches);
-        $comparer = new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()));
+        $comparer = new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()), new EventMatcher(new NameComparer(), new PersonDescriber(new DateFormatter())));
         $result = $comparer->compare(TestEnvironment::plan(TestEnvironment::parseRecords($records)), $tree, new MatchResult($certain, [], $new, []));
         $toText = static fn (array $changes): array => array_map(
             static fn (Change $change): string => $change->field . ' ' . $change->kind->value . ': ' . $change->treeValue . ' > ' . $change->fileValue,
             $changes
         );
 
-        return ['messages' => array_map(static fn (Message $message): string => $message->key . ' ' . $message->detail, $result->messages), 'changes' => $toText($result->changes['A']), 'otherChanges' => $toText($result->changes['B'] ?? []), 'newMarriages' => count($result->newMarriages)];
+        return ['changes' => $toText($result->changes['A']), 'otherChanges' => $toText($result->changes['B'] ?? []), 'newMarriages' => count($result->newMarriages)];
     }
 }

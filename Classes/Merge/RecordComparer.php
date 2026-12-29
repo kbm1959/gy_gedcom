@@ -44,7 +44,8 @@ final class RecordComparer
 
     public function __construct(
         private readonly NameComparer $nameComparer,
-        private readonly PersonDescriber $personDescriber
+        private readonly PersonDescriber $personDescriber,
+        private readonly EventMatcher $eventMatcher
     ) {
     }
 
@@ -97,7 +98,6 @@ final class RecordComparer
             $this->addChange($id, 'deceased', ChangeKind::Addition, '', 'Y');
         }
 
-        $this->findNewEvents($id, EventTypes::PERSON, $draft, $this->tree->events[EventTypes::PERSON][$uid] ?? []);
         $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
         $this->comparePlace($id, 'city', $draft, $person);
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
@@ -108,7 +108,7 @@ final class RecordComparer
         foreach (['phone', 'mobile'] as $field) {
             $number = (string)($draft->fields[$field] ?? '');
             // The import guesses the kind of a number, so it may be in the other field.
-            if (!in_array($this->normalize($number), [$this->normalize((string)$person['phone']), $this->normalize((string)$person['mobile'])], true)) {
+            if (!in_array($this->nameComparer->normalize($number), [$this->nameComparer->normalize((string)$person['phone']), $this->nameComparer->normalize((string)$person['mobile'])], true)) {
                 $this->compareText($id, $field, $number, (string)$person[$field]);
             }
         }
@@ -118,6 +118,7 @@ final class RecordComparer
         foreach (['father', 'mother'] as $role) {
             $this->compareParent($id, $role, $draft->getKey($role), FamilyTree::getUid($person[$role]));
         }
+        $this->compareEvents($id, 'person', $draft, $uid);
     }
 
     /**
@@ -165,7 +166,7 @@ final class RecordComparer
     }
 
     /**
-     * @param array<string, mixed> $row Person or marriage of the family tree
+     * @param array<string, mixed> $row Person, marriage or event of the family tree
      */
     private function compareEvent(int|string $id, string $event, RecordDraft $draft, array $row, string $detail = ''): void
     {
@@ -195,28 +196,60 @@ final class RecordComparer
     }
 
     /**
-     * Reports events that are not in the family tree. The merge can not add them to people who already exist.
+     * Compares the events that have no fields of their own. Call this last, because it changes the compared record.
      *
-     * @param list<array<string, mixed>> $rows Events of the family tree
+     * @param 'person'|'marriage' $table Record the events belong to
      */
-    private function findNewEvents(int|string $id, string $kind, RecordDraft $draft, array $rows): void
+    private function compareEvents(int|string $id, string $table, RecordDraft $draft, int $uid, string $partner = ''): void
     {
-        $getType = static fn (array $fields): string => ($fields['event_type'] ?: EventTypes::OTHER) . '|' . trim((string)($fields['event_name'] ?? ''));
-        foreach ($draft->events as $event) {
-            $text = (string)$event->fields['event_text'];
-            $date = $this->personDescriber->formatDate($event->fields, 'event');
-            foreach ($rows as $row) {
-                $isSame = $getType($row) === $getType($event->fields)
-                    && $this->personDescriber->formatDate($row, 'event') === $date
-                    && $this->normalize((string)$row['event_text']) === $this->normalize($text);
-                if ($isSame) {
-                    continue 2;
-                }
+        $kind = $table === 'person' ? EventTypes::PERSON : EventTypes::COUPLE;
+        $rows = $this->tree->events[$kind][$uid] ?? [];
+        ['same' => $same, 'similar' => $similar] = $this->eventMatcher->match(
+            array_map(fn (RecordDraft $event): array => ['fields' => $event->fields, 'place' => $this->getPlanPlace($event->getKey('event_location'))], $draft->events),
+            array_map(fn (array $row): array => ['fields' => $row, 'place' => $this->getTreePlaces($row['event_location'])[0] ?? ''], $rows)
+        );
+        foreach ($draft->events as $index => $event) {
+            if (!isset($same[$index])) {
+                $row = isset($similar[$index]) ? $rows[$similar[$index]] : null;
+                $this->changes[$id][] = new Change(
+                    ($table === 'marriage' ? 'm' . $uid . '-' : '') . 'v' . $index,
+                    $row === null ? 'newEvent' : 'similarEvent',
+                    $row === null ? ChangeKind::Addition : ChangeKind::Difference,
+                    $row === null ? '' : $this->describeEvent($kind, $row, $this->getTreePlaces($row['event_location'])[0] ?? ''),
+                    $this->describeEvent($kind, $event->fields, $this->getPlanPlace($event->getKey('event_location'))),
+                    $partner,
+                    $table,
+                    $uid,
+                    $event
+                );
+                continue;
             }
-            $label = $event->fields['event_name'] ?? '' ?: $this->tree->eventTypes->getLabel($kind, (string)$event->fields['event_type']);
-            $details = array_filter([$text, $date, $this->getPlanPlace($event->getKey('event_location'))], static fn (string $detail): bool => $detail !== '');
-            $this->messages[] = new Message('eventNotMerged', 0, $this->getPlanName((string)$id) . ': ' . $label . ($details === [] ? '' : ' – ' . implode(', ', $details)));
+            $row = $rows[$same[$index]];
+            $this->table = 'event';
+            $this->uid = (int)$row['uid'];
+            $this->draft = $event;
+            $detail = implode(', ', array_filter([$this->describeEvent($kind, $row, ''), $partner], static fn (string $part): bool => $part !== ''));
+            $this->compareEvent($id, 'event', $event, $row, $detail);
+            $fileText = (string)$event->fields['event_text'];
+            $treeText = (string)$row['event_text'];
+            // Both texts agree, but one of them may be longer.
+            if (strlen($this->nameComparer->normalize($fileText)) > strlen($this->nameComparer->normalize($treeText))) {
+                $this->addChange($id, 'event_text', trim($treeText) === '' ? ChangeKind::Addition : ChangeKind::MoreExact, $treeText, $fileText, $detail);
+            }
+            $this->compareLines($id, 'comment', (string)($event->fields['comment'] ?? ''), (string)$row['comment'], $detail);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function describeEvent(string $kind, array $fields, string $place): string
+    {
+        $type = (string)$fields['event_type'] ?: EventTypes::OTHER;
+        $name = $type === EventTypes::OTHER ? trim((string)($fields['event_name'] ?? '')) : '';
+        $parts = [$name ?: $this->tree->eventTypes->getLabel($kind, $type), trim((string)$fields['event_text']), $this->personDescriber->formatDate($fields, 'event'), $place];
+
+        return implode(', ', array_filter($parts, static fn (string $part): bool => $part !== ''));
     }
 
     /**
@@ -226,7 +259,7 @@ final class RecordComparer
     {
         $filePlace = $this->getPlanPlace($draft->getKey($field));
         $treePlace = $this->getTreePlaces($row[$field])[0] ?? '';
-        if ($filePlace !== '' && !$this->isSamePlace($filePlace, $treePlace)) {
+        if ($filePlace !== '' && !$this->nameComparer->isSamePlace($filePlace, $treePlace)) {
             $this->addChange($id, $field, $treePlace === '' ? ChangeKind::Addition : ChangeKind::Difference, $treePlace, $filePlace, $detail);
         }
     }
@@ -239,21 +272,11 @@ final class RecordComparer
         $new = [];
         foreach ($draft->references['life_location']['keys'] ?? [] as $key) {
             $place = $this->getPlanPlace($key);
-            if (array_filter($treePlaces, fn (string $other): bool => $this->isSamePlace($place, $other)) === []) {
+            if (array_filter($treePlaces, fn (string $other): bool => $this->nameComparer->isSamePlace($place, $other)) === []) {
                 $new[$key] = $place;
             }
         }
         $this->compareItems($id, 'life_location', $new, $treePlaces);
-    }
-
-    /**
-     * Programs write a different number of parts, for example "Boston" and "Boston, Suffolk, MA, USA", or use other
-     * characters, for example "Washington D.C." and "Washington, DC".
-     */
-    private function isSamePlace(string $one, string $two): bool
-    {
-        return $this->normalize($one) === $this->normalize($two)
-            || $this->normalize(explode(',', $one)[0]) === $this->normalize(explode(',', $two)[0]);
     }
 
     private function getPlanPlace(string $key): string
@@ -293,7 +316,7 @@ final class RecordComparer
 
     private function compareText(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void
     {
-        if ($this->normalize($fileText) !== '' && $this->normalize($fileText) !== $this->normalize($treeText)) {
+        if ($this->nameComparer->normalize($fileText) !== '' && $this->nameComparer->normalize($fileText) !== $this->nameComparer->normalize($treeText)) {
             $this->addChange($id, $field, trim($treeText) === '' ? ChangeKind::Addition : ChangeKind::Difference, $treeText, $fileText, $detail);
         }
     }
@@ -306,8 +329,8 @@ final class RecordComparer
      */
     private function compareItems(int|string $id, string $field, array $fileItems, array $treeItems, string $detail = ''): void
     {
-        $known = array_map($this->normalize(...), $treeItems);
-        $new = array_filter($fileItems, fn (string $item): bool => $this->normalize($item) !== '' && !in_array($this->normalize($item), $known, true));
+        $known = array_map($this->nameComparer->normalize(...), $treeItems);
+        $new = array_filter($fileItems, fn (string $item): bool => $this->nameComparer->normalize($item) !== '' && !in_array($this->nameComparer->normalize($item), $known, true));
         if ($new !== []) {
             $this->addChange($id, $field, ChangeKind::Addition, implode(', ', $treeItems), implode(', ', $new), $detail, array_map(strval(...), array_keys($new)));
         }
@@ -325,22 +348,14 @@ final class RecordComparer
 
     private function compareLines(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void
     {
-        $known = $this->normalize($treeText);
+        $known = $this->nameComparer->normalize($treeText);
         $new = array_filter(
             preg_split('/\R/u', $fileText) ?: [],
-            fn (string $line): bool => $this->normalize($line) !== '' && !str_contains($known, $this->normalize($line))
+            fn (string $line): bool => $this->nameComparer->normalize($line) !== '' && !str_contains($known, $this->nameComparer->normalize($line))
         );
         if ($new !== []) {
             $this->addChange($id, $field, ChangeKind::Addition, '', implode("\n", $new), $detail, [], implode("\n", $new));
         }
-    }
-
-    /**
-     * Leaves only letters and numbers, so different spaces, commas or accents are no change.
-     */
-    private function normalize(string $text): string
-    {
-        return preg_replace('/[^a-z0-9]+/', '', $this->nameComparer->fold($text)) ?? '';
     }
 
     private function compareParent(int|string $id, string $role, string $parent, int $treeParent): void
@@ -399,11 +414,11 @@ final class RecordComparer
             foreach (['marriage', 'divorce'] as $event) {
                 $this->compareEvent($person, $event, $draft, $marriage, $partner);
             }
-            $this->findNewEvents($person, EventTypes::COUPLE, $draft, $this->tree->events[EventTypes::COUPLE][$this->uid] ?? []);
             foreach (['m_marriage_name', 'f_marriage_name'] as $field) {
                 $this->compareText($person, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
             }
             $this->compareLines($person, 'm_comment', (string)($draft->fields['m_comment'] ?? ''), (string)$marriage['m_comment'], $partner);
+            $this->compareEvents($person, 'marriage', $draft, $this->uid, $partner);
         }
 
         return $new;
@@ -467,7 +482,7 @@ final class RecordComparer
      */
     private function addChange(int|string $id, string $field, ChangeKind $kind, string $treeValue, string $fileValue, string $detail = '', array $items = [], string $text = ''): void
     {
-        $key = $this->table === 'marriage' ? 'm' . $this->uid . '-' . $field : $field;
+        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-'][$this->table] ?? '') . $field;
         $this->changes[$id][] = new Change($key, $field, $kind, $treeValue, $fileValue, $detail, $this->table, $this->uid, $this->draft, $items, $text);
     }
 }

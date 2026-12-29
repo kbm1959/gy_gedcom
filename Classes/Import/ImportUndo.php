@@ -99,15 +99,15 @@ final class ImportUndo
         }
         $changed = [];
         $connected = 0;
-        $changedEvents = $this->findPeopleWithChangedEvents($import['crdate']);
+        $changedEvents = $this->findPeopleWithChangedEvents($import['crdate'], $imported, array_flip($import['records']['event'] ?? []));
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
             ->select(['uid', 'label_name', 'tstamp', 'mother', 'father'], self::PREFIX . 'person', ['deleted' => 0]);
         while ($row = $rows->fetchAssociative()) {
-            if (isset($imported[(int)$row['uid']])) {
-                if ((int)$row['tstamp'] > $import['crdate'] || isset($changedEvents[(int)$row['uid']])) {
-                    $changed[] = (string)$row['label_name'];
-                }
-            } elseif (!isset($restored[(int)$row['uid']]) && (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])]))) {
+            $isImported = isset($imported[(int)$row['uid']]);
+            if (isset($changedEvents[(int)$row['uid']]) || ($isImported && (int)$row['tstamp'] > $import['crdate'])) {
+                $changed[] = (string)$row['label_name'];
+            }
+            if (!$isImported && !isset($restored[(int)$row['uid']]) && (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])]))) {
                 $connected++;
             }
         }
@@ -116,21 +116,31 @@ final class ImportUndo
     }
 
     /**
-     * @return array<int, true> By uid of the person
+     * Finds people whose events were changed after the import and will be deleted by the undo.
+     *
+     * @param array<int, mixed> $people Uids of the imported people as keys
+     * @param array<int, mixed> $events The same for the imported events, which may belong to other people after a merge
+     * @return array<int, true> By uid of the person, for couples of the first partner
      */
-    private function findPeopleWithChangedEvents(int $time): array
+    private function findPeopleWithChangedEvents(int $time, array $people, array $events): array
     {
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'event');
         $queryBuilder->getRestrictions()->removeAll();
-        $people = $queryBuilder
-            ->select('person')
-            ->distinct()
-            ->from(self::PREFIX . 'event')
-            ->where($queryBuilder->expr()->gt('tstamp', $queryBuilder->createNamedParameter($time, ParameterType::INTEGER)), $queryBuilder->expr()->gt('person', 0))
-            ->executeQuery()
-            ->fetchFirstColumn();
+        $rows = $queryBuilder
+            ->select('event.uid', 'event.person', 'event.deleted', 'marriage.self')
+            ->from(self::PREFIX . 'event', 'event')
+            ->leftJoin('event', self::PREFIX . 'marriage', 'marriage', 'marriage.uid = event.marriage')
+            ->where($queryBuilder->expr()->gt('event.tstamp', $queryBuilder->createNamedParameter($time, ParameterType::INTEGER)))
+            ->executeQuery();
+        $changed = [];
+        while ($row = $rows->fetchAssociative()) {
+            $person = (int)$row['person'] ?: FamilyTree::getUid($row['self']);
+            if (isset($people[$person]) || (isset($events[(int)$row['uid']]) && (int)$row['deleted'] === 0)) {
+                $changed[$person] = true;
+            }
+        }
 
-        return array_fill_keys(array_map(intval(...), $people), true);
+        return $changed;
     }
 
     /**
@@ -155,6 +165,7 @@ final class ImportUndo
             // Marriages and relations added after the import make no sense without the person.
             array_push($marriages, ...$this->deleteConnected('marriage', ['self', 'spouse'], $people));
             $this->deleteConnected('furtherrelation', ['rself', 'relation'], $people);
+            $this->delete(self::PREFIX . 'event', 'uid', array_values($records['event'] ?? []));
             $this->deleteConnected('event', ['person'], $people);
             $this->deleteConnected('event', ['marriage'], $marriages);
             $this->deletePhotos($people);
