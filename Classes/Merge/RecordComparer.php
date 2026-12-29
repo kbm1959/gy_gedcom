@@ -82,7 +82,7 @@ final class RecordComparer
         $this->compareItems($id, 'title', $this->getTexts($draft, 'title'), $this->getNames('title', 'titles', $uid));
         $this->compareGivenNames($id, $draft, $uid);
         $this->compareText($id, 'birth_name', $draft->getKey('birth_name'), $this->tree->getName('surnames', $person['birth_name']));
-        $this->compareItems($id, 'name_suffix', $this->getTexts($draft, 'name_suffix'), [...$this->getNames('name_suffix', 'namesuffixes', $uid), ...$this->getNames('title_suffix', 'titlesuffixes', $uid)]);
+        $this->compareItems($id, 'name_suffix', $this->getTexts($draft, 'name_suffix'), $this->getNames('name_suffix', 'namesuffixes', $uid));
 
         $fileGender = (string)$draft->fields['gender'];
         $treeGender = (string)$person['gender'];

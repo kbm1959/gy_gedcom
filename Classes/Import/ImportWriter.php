@@ -29,6 +29,16 @@ final class ImportWriter
         'profession' => ['profession'],
     ];
 
+    /** Columns for the details of a name, by table and key of the details */
+    private const DETAIL_COLUMNS = [
+        'surnames' => ['comment' => 'sn_comment'],
+        'givennames' => ['comment' => 'gn_comment'],
+        'titles' => ['long' => 'title_long', 'short' => 'title_short', 'comment' => 'title_comment', 'isNobility' => 'is_nobility'],
+        'namesuffixes' => ['long' => 'name_suffix_long', 'short' => 'name_suffix_short', 'comment' => 'name_suffix_comment'],
+        'denomination' => ['long' => 'long_title', 'short' => 'short_title', 'comment' => 'd_comment'],
+        'profession' => ['comment' => 'p_comment'],
+    ];
+
     /** Fields of a person that are stored in a table of their own. The field itself contains the number of records. */
     private const LINK_TABLES = [
         'first_name' => 'tx_genealogy_person_givennames_mm',
@@ -84,6 +94,9 @@ final class ImportWriter
         }
         foreach (array_keys($plan->names) as $table) {
             $fields[$table] = array_fill_keys(self::NAME_COLUMNS[$table], true);
+            foreach ($plan->nameDetails[$table] ?? [] as $details) {
+                $fields[$table] += array_fill_keys(array_keys(array_filter($this->buildDetails($table, $details))), true);
+            }
         }
 
         foreach ($plan->photos as $photos) {
@@ -137,7 +150,7 @@ final class ImportWriter
         $this->created = [];
 
         foreach ($plan->names as $table => $names) {
-            $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder);
+            $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder, $plan->nameDetails[$table] ?? []);
         }
         $this->writePlaces($plan->places, $dataFolder, $useSimilarPlaces);
         $this->writeSources($plan->sources, $dataFolder);
@@ -162,20 +175,58 @@ final class ImportWriter
      * Uses existing names and creates the missing ones.
      *
      * @param list<string> $names
+     * @param array<int|string, array<string, string|bool>> $details
      */
-    private function writeNames(string $table, array $names, int $dataFolder): void
+    private function writeNames(string $table, array $names, int $dataFolder, array $details): void
     {
         $columns = self::NAME_COLUMNS[$table];
+        $rows = $this->fetch($table, $dataFolder);
         $existing = [];
         // The long form is more specific, so it takes precedence over the short one.
         foreach ($columns as $column) {
-            foreach ($this->fetch($table, $dataFolder) as $row) {
+            foreach ($rows as $row) {
                 $existing[trim((string)$row[$column])] ??= (int)$row['uid'];
             }
         }
         foreach ($names as $name) {
-            $this->uids[$table][$name] = $existing[$name] ?? $this->create($table, $dataFolder, $name, array_fill_keys($columns, $name));
+            $fields = $this->buildDetails($table, $details[$name] ?? []);
+            $this->uids[$table][$name] = $this->findSameForms($rows, array_intersect_key($fields, array_fill_keys(['title_long', 'title_short', 'name_suffix_long', 'name_suffix_short', 'long_title', 'short_title'], true)))
+                ?? $existing[$name]
+                ?? $this->create($table, $dataFolder, $name, [...array_fill_keys($columns, $name), ...$fields]);
         }
+    }
+
+    /**
+     * @param array<string, string|bool> $details
+     * @return array<string, string|int> By column
+     */
+    private function buildDetails(string $table, array $details): array
+    {
+        $fields = [];
+        foreach (self::DETAIL_COLUMNS[$table] as $key => $column) {
+            if (isset($details[$key])) {
+                $fields[$column] = is_bool($details[$key]) ? (int)$details[$key] : $details[$key];
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Returns the record with the same long and short form.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, string|int> $forms By column
+     */
+    private function findSameForms(array $rows, array $forms): ?int
+    {
+        foreach ($forms === [] ? [] : $rows as $row) {
+            if (array_map(static fn (mixed $value): string => trim((string)$value), array_intersect_key($row, $forms)) == $forms) {
+                return (int)$row['uid'];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -183,13 +234,19 @@ final class ImportWriter
      */
     private function writePlaces(array $places, int $dataFolder, bool $useSimilar): void
     {
-        $existing = [];
+        $existing = $same = [];
         $rows = $this->fetch('location', $dataFolder);
+        $getFields = static fn (array $row): string => implode("\n", array_map(
+            static fn (string $field): string => trim((string)($row[$field] ?? '')) ?: '0',
+            ['city', 'zip', 'country', 'region', 'latitude', 'longitude', 'lo_comment', 'location_link']
+        ));
         foreach ($rows as $row) {
+            $same[$getFields($row)] ??= (int)$row['uid'];
             $existing[implode('|', [trim((string)$row['city']), (int)$row['zip'], (int)$row['country'], (int)$row['region']])] ??= (int)$row['uid'];
         }
         foreach ($places as $key => $place) {
-            $this->uids['location'][$key] = $existing[$key]
+            $this->uids['location'][$key] = $same[$getFields($place->fields)]
+                ?? $existing[$key]
                 ?? ($useSimilar ? $this->findSimilarPlace($rows, $place) : null)
                 ?? $this->create('location', $dataFolder, $key, $place->fields);
         }
@@ -283,10 +340,24 @@ final class ImportWriter
      */
     private function writeRelations(string $table, array $drafts, int $dataFolder, string $self, string $other, array $sorting): void
     {
+        $order = [];
+        foreach ($drafts as $index => $draft) {
+            foreach ([$self, $other] as $field) {
+                // Without a position in the file, the order of the file is kept.
+                $order[$draft->getKey($field)][$index] = $draft->positions[$field] ?? PHP_INT_MAX;
+            }
+        }
+        $positions = [];
+        foreach ($order as $id => $indexes) {
+            asort($indexes);
+            $positions[$id] = array_flip(array_keys($indexes));
+        }
         foreach ($drafts as $index => $draft) {
             $row = $this->buildRow($table, $draft);
-            $row['sorting_' . $self] = $sorting[$draft->getKey($self)] = ($sorting[$draft->getKey($self)] ?? 0) + 1;
-            $row['sorting_' . $other] = $sorting[$draft->getKey($other)] = ($sorting[$draft->getKey($other)] ?? 0) + 1;
+            foreach ([$self, $other] as $field) {
+                $id = $draft->getKey($field);
+                $row['sorting_' . $field] = ($sorting[$id] ?? 0) + $positions[$id][$index] + 1;
+            }
             $this->create($table, $dataFolder, (string)$index, $row);
         }
     }

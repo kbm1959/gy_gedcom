@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Export;
 
 use KBM\GyGedcom\Gedcom\DateFormatter;
+use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\DatePrecision;
 use KBM\GyGedcom\Gedcom\GedcomDate;
 use KBM\GyGedcom\Gedcom\GedcomNode;
@@ -21,16 +22,32 @@ use KBM\GyGedcom\Tree\FamilyTree;
  * Therefore, it is _ZIP there. _FAMILY is the family a married name belongs to.
  * _ALT is the alternative text of a photo and _TAKEN its date. Below the link from a person to a photo, _USE tells that the
  * file is not in the field for photos. _TITLE, _CAPTION, _ALT and _CROP are only there if they differ for this person.
+ * Below a source, _LINK is its link, which is also the last line of the note, and "_USE text" tells that the source exists only as
+ * text at people. _TYPE below a phone number is "phone" or "mobile". _INUSE tells that the address is in use if there is no address.
+ *
+ * _LOC is a record for a place, as defined by the German group GEDCOM-L. _CITY, _REGION, _COUNTRY and _LINK are additions to it.
+ * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession.
+ * Some lines are only there if the normal line is ambiguous: _GIVN, _NPFX and _NSFX are the single parts of a name, _DATE the
+ * fields of a date, _SEX the sex, _SORT the position in the list of partners, and _PARENT the text about a foster parent.
  */
 final class GedcomExporter
 {
     public const PROGRAM = 'GY_GEDCOM';
     /** Reference number of a person: key of the family tree and uid. Most programs keep it, so the person can be recognized later. */
     public const REFERENCE_PATTERN = '/^GY([0-9a-f]{8})-(\d{1,10})$/';
-    private const PROGRAM_VERSION = '0.7.0';
+    private const PROGRAM_VERSION = '0.8.0';
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
     private const PHOTO_FOLDER = 'media/';
+    /** Types of the records with details of names, by table */
+    public const TERMS = [
+        'surnames' => 'surname',
+        'givennames' => 'given name',
+        'titles' => 'title',
+        'namesuffixes' => 'name addition',
+        'denomination' => 'denomination',
+        'profession' => 'profession',
+    ];
     private const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'svg'];
 
     private FamilyTree $tree;
@@ -43,8 +60,12 @@ final class GedcomExporter
     private array $sources = [];
     /** @var array<string, string> Identifiers of sources that exist only as text */
     private array $sourceTexts = [];
-    /** @var array<int, true> */
+    /** @var array<int, GedcomNode> Records of the used places by uid */
     private array $usedLocations = [];
+    /** @var array<string, GedcomNode> Records of the countries and regions by name */
+    private array $areas = [];
+    /** @var array<string, array<int, true>> Uids of the used names by table */
+    private array $usedNames = [];
     /** @var array<int, GedcomNode> Records of the used files by uid */
     private array $photoRecords = [];
     /** @var array<string, int> Uids of the used files by path */
@@ -58,7 +79,8 @@ final class GedcomExporter
         private readonly FamilyBuilder $familyBuilder,
         private readonly LivingPeopleFinder $livingPeopleFinder,
         private readonly DateFormatter $dateFormatter,
-        private readonly GedcomWriter $gedcomWriter
+        private readonly GedcomWriter $gedcomWriter,
+        private readonly DateParser $dateParser
     ) {
     }
 
@@ -66,7 +88,7 @@ final class GedcomExporter
     {
         $this->tree = $tree;
         $this->options = $options;
-        $this->sources = $this->sourceTexts = $this->usedLocations = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
+        $this->sources = $this->sourceTexts = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
@@ -93,6 +115,9 @@ final class GedcomExporter
             ...array_values($familyRecords),
             ...array_values($this->sources),
             ...array_values($this->photoRecords),
+            ...array_values($this->usedLocations),
+            ...array_values($this->areas),
+            ...$this->buildTerms(),
         ];
         if ($tree->hiddenPeople > 0) {
             $this->remarks['hidden'] = ['count' => $tree->hiddenPeople, 'examples' => []];
@@ -183,7 +208,10 @@ final class GedcomExporter
             }
             $record = new GedcomNode('INDI', '', 'I' . $uid);
             $this->addNames($record, $person, $ownFamilies[$uid] ?? []);
-            $record->add('SEX', $this->getSex((string)$person['gender'], $uid));
+            $sex = $record->add('SEX', $this->getSex((string)$person['gender'], $uid));
+            if ($person['gender'] === 'd' && $sex->value !== 'X') {
+                $sex->add('_SEX', 'X');
+            }
             if ($this->isComplete($uid)) {
                 $this->addDetails($record, $person);
             }
@@ -199,9 +227,19 @@ final class GedcomExporter
                 if ($link['note'] !== '' && $this->isComplete($uid)) {
                     $node->add('NOTE', $link['note']);
                 }
+                foreach ($this->isComplete($uid) ? $link['comments'] ?? [] : [] as $parent => $comment) {
+                    if ($this->isComplete($parent)) {
+                        $node->add('_PARENT', '', 'I' . $parent)->add('NOTE', $comment);
+                    }
+                }
             }
+
+            $positions = $this->findPositions($uid, $ownFamilies[$uid] ?? []);
             foreach ($ownFamilies[$uid] ?? [] as $family) {
-                $record->add('FAMS', '', $family->id);
+                $node = $record->add('FAMS', '', $family->id);
+                if (isset($positions[$family->id])) {
+                    $node->add('_SORT', (string)$positions[$family->id]);
+                }
             }
             foreach ($relationsByPerson[$uid] ?? [] as $relation) {
                 $this->addRelation($record, $relation);
@@ -227,31 +265,39 @@ final class GedcomExporter
     private function addNames(GedcomNode $record, array $person, array $families): void
     {
         $uid = (int)$person['uid'];
-        $given = $this->cleanName($this->tree->getLinkedNames('first_name', 'givennames', $uid));
-        $surname = $this->cleanName($this->tree->getName('surnames', $person['birth_name']));
-        $prefix = $this->tree->getLinkedNames('title', 'titles', $uid);
-        $suffix = trim($this->tree->getLinkedNames('name_suffix', 'namesuffixes', $uid) . ' ' . $this->tree->getLinkedNames('title_suffix', 'titlesuffixes', $uid));
+        $givenNames = $this->useNames('givennames', $this->tree->getLinkedUids('first_name', 'givennames', $uid));
+        $given = implode(' ', $givenNames);
+        $surname = $this->useNames('surnames', [FamilyTree::getUid($person['birth_name'])])[0] ?? '';
+        $titles = $this->tree->getLinkedUids('title', 'titles', $uid);
+        $isNobility = fn (int $title): bool => $this->tree->nameDetails['titles'][$title]['isNobility'] ?? false;
+        $nobilityTitles = $this->useNames('titles', array_filter($titles, $isNobility));
+        $prefixes = $this->useNames('titles', array_filter($titles, static fn (int $title): bool => !$isNobility($title)));
+        $suffixes = $this->useNames('namesuffixes', $this->tree->getLinkedUids('name_suffix', 'namesuffixes', $uid));
 
-        $fullName = $this->join(' ', $prefix, $given, $surname === '' ? '' : '/' . $surname . '/', $suffix);
+        $fullName = $this->join(' ', ...$prefixes, ...[$this->cleanName($given), $surname === '' ? '' : '/' . $this->cleanName($surname) . '/'], ...$suffixes);
         $nickname = trim((string)$person['nickname']);
         if ($fullName !== '' || $nickname !== '') {
             $name = $record->add('NAME', $fullName);
             // Several titles are separated by commas here, but not in the full name.
-            $prefix = $this->tree->getLinkedNames('title', 'titles', $uid, ', ');
-            $suffix = $this->join(', ', $this->tree->getLinkedNames('name_suffix', 'namesuffixes', $uid, ', '), $this->tree->getLinkedNames('title_suffix', 'titlesuffixes', $uid, ', '));
-            foreach (['NPFX' => $prefix, 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => $suffix, 'NICK' => $nickname] as $tag => $part) {
+            foreach (['NPFX' => implode(', ', $prefixes), 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => implode(', ', $suffixes), 'NICK' => $nickname] as $tag => $part) {
                 $this->addText($name, $tag, $part);
+            }
+            foreach (['_NPFX' => [$prefixes, '/,/'], '_GIVN' => [$givenNames, '/[\s,]/u'], '_NSFX' => [$suffixes, '/,/']] as $tag => [$parts, $separator]) {
+                // The parts can not be recognized in the text if one of them contains the separator.
+                foreach (preg_grep($separator, $parts) === [] ? [] : $parts as $part) {
+                    $name->add($tag, $part);
+                }
             }
         }
 
         $marriages = array_values(array_filter($families, static fn (Family $family): bool => $family->marriage !== null));
         foreach ($marriages as $family) {
             $field = $family->husband === $uid ? 'm_marriage_name' : 'f_marriage_name';
-            $marriedName = $this->cleanName($this->tree->getName('surnames', $family->marriage[$field] ?? ''));
-            if ($marriedName === '' || $marriedName === $surname) {
+            $marriedName = $this->useNames('surnames', [FamilyTree::getUid($family->marriage[$field] ?? '')])[0] ?? '';
+            if ($marriedName === '') {
                 continue;
             }
-            $name = $record->add('NAME', $this->join(' ', $given, '/' . $marriedName . '/'));
+            $name = $record->add('NAME', $this->join(' ', $this->cleanName($given), '/' . $this->cleanName($marriedName) . '/'));
             $name->add('TYPE', 'married');
             $this->addText($name, 'GIVN', $given);
             $name->add('SURN', $marriedName);
@@ -259,6 +305,89 @@ final class GedcomExporter
                 $name->add('_FAMILY', $family->id);
             }
         }
+        foreach ($nobilityTitles as $title) {
+            $record->add('TITL', $title);
+        }
+    }
+
+    /**
+     * Returns the texts of names, titles and similar records and notes that they need a record with their details.
+     *
+     * @param array<int> $uids
+     * @return list<string>
+     */
+    private function useNames(string $table, array $uids): array
+    {
+        $texts = [];
+        foreach ($uids as $uid) {
+            $text = $this->toLine($this->tree->names[$table][$uid] ?? '');
+            if ($text !== '') {
+                $this->usedNames[$table][$uid] = true;
+                $texts[] = $text;
+            }
+        }
+
+        return $texts;
+    }
+
+    /**
+     * Records with everything that does not fit into the line of a name, title, denomination or profession
+     *
+     * @return list<GedcomNode>
+     */
+    private function buildTerms(): array
+    {
+        $terms = [];
+        foreach ($this->usedNames as $table => $uids) {
+            foreach (array_keys($uids) as $uid) {
+                $details = $this->tree->nameDetails[$table][$uid] ?? null;
+                if ($details === null) {
+                    continue;
+                }
+                $text = $this->toLine($this->tree->names[$table][$uid]);
+                ['long' => $long, 'short' => $short, 'comment' => $comment] = $details;
+                // This is what the import would create without the record.
+                $isDefault = $long === $text && $short === (in_array($table, ['titles', 'namesuffixes'], true) ? $text : '');
+                if ($comment === '' && $isDefault) {
+                    continue;
+                }
+                // The same text may exist several times.
+                $terms[$table . '|' . $text] ??= ['type' => self::TERMS[$table], 'text' => $text, 'long' => $long, 'short' => $short, 'comments' => []];
+                $terms[$table . '|' . $text]['comments'][$comment] = $comment;
+            }
+        }
+
+        $records = [];
+        foreach (array_values($terms) as $index => $term) {
+            $records[] = $record = new GedcomNode('_TERM', '', 'T' . ($index + 1));
+            $record->add('TYPE', $term['type']);
+            $record->add('NAME', $term['text']);
+            $this->addText($record, '_LONG', $term['long']);
+            $this->addText($record, '_SHORT', $term['short']);
+            $this->addText($record, 'NOTE', $this->join("\n", ...array_values($term['comments'])));
+        }
+
+        return $records;
+    }
+
+    /**
+     * Returns the positions of the marriages in the list of partners if they are not in the order of the families.
+     *
+     * @param list<Family> $families
+     * @return array<string, int> By identifier of the family
+     */
+    private function findPositions(int $uid, array $families): array
+    {
+        $sorting = [];
+        foreach ($families as $family) {
+            if ($family->marriage !== null) {
+                $sorting[$family->id] = (int)($family->marriage[FamilyTree::getUid($family->marriage['self']) === $uid ? 'sorting_self' : 'sorting_spouse'] ?? 0);
+            }
+        }
+        $sorted = $sorting;
+        asort($sorted);
+
+        return array_keys($sorted) === array_keys($sorting) ? [] : array_combine(array_keys($sorted), range(1, count($sorted)));
     }
 
     /**
@@ -276,10 +405,10 @@ final class GedcomExporter
                 $record->children[] = $node;
             }
         }
-        foreach (FamilyTree::getUids($person['profession']) as $uid) {
-            $this->addText($record, 'OCCU', $this->tree->names['profession'][$uid] ?? '');
+        foreach ($this->useNames('profession', FamilyTree::getUids($person['profession'])) as $profession) {
+            $record->add('OCCU', $profession);
         }
-        $this->addText($record, 'RELI', $this->tree->getName('denomination', $person['denomination']));
+        $this->addText($record, 'RELI', $this->useNames('denomination', [FamilyTree::getUid($person['denomination'])])[0] ?? '');
         $this->addText($record, 'EDUC', $person['education']);
         $this->addResidences($record, $person);
     }
@@ -292,17 +421,14 @@ final class GedcomExporter
         $node = new GedcomNode($tag);
         $value = static fn (string $part): int => (int)$row[$event . '_' . $part];
         $precision = DatePrecision::tryFrom($value('precision')) ?? DatePrecision::Exactly;
-        $date = $this->dateFormatter->format(new GedcomDate(
-            $precision,
-            $value('day'),
-            $value('month'),
-            $value('year'),
-            $value('day_two'),
-            $value('month_two'),
-            $value('year_two')
-        ));
+        $fields = array_map($value, ['day', 'month', 'year', 'day_two', 'month_two', 'year_two']);
+        $date = $this->dateFormatter->format(new GedcomDate($precision, ...$fields));
         if ($date !== '') {
-            $node->add('DATE', $date);
+            $dateNode = $node->add('DATE', $date);
+            $parsed = $this->dateParser->parse($date);
+            if ($parsed === null || [$parsed->precision, $parsed->day, $parsed->month, $parsed->year, $parsed->dayTwo, $parsed->monthTwo, $parsed->yearTwo] !== [$precision, ...$fields]) {
+                $dateNode->add('_DATE', vsprintf('%d %d.%d.%d %d.%d.%d', [$precision->value, ...$fields]));
+            }
             if ($precision === DatePrecision::Between && $value('year') > 0 && $value('year_two') === 0) {
                 $this->addRemark('between', $label . ': ' . $date);
             }
@@ -315,27 +441,96 @@ final class GedcomExporter
         return $node;
     }
 
+    /**
+     * @param array<string, mixed> $location
+     */
+    private function getPlaceName(array $location): string
+    {
+        return $this->join(', ', $location['city'], $location['region_name'], $location['city'] === $location['country_name'] ? '' : $location['country_name']);
+    }
+
     private function addPlace(GedcomNode $node, int $uid): void
     {
         $location = $this->tree->locations[$uid] ?? null;
         // A place may be only a country.
-        $name = $location === null ? '' : $this->join(', ', $location['city'], $location['region_name'], $location['city'] === $location['country_name'] ? '' : $location['country_name']);
+        $name = $location === null ? '' : $this->getPlaceName($location);
         if ($name === '') {
             return;
         }
-        $this->usedLocations[$uid] = true;
         $place = $node->add('PLAC', $name);
-        $latitude = str_replace(',', '.', trim((string)$location['latitude']));
-        $longitude = str_replace(',', '.', trim((string)$location['longitude']));
-        if (is_numeric($latitude) && is_numeric($longitude)) {
-            $map = $place->add('MAP');
-            $map->add('LATI', ((float)$latitude < 0 ? 'S' : 'N') . ltrim($latitude, '+-'));
-            $map->add('LONG', ((float)$longitude < 0 ? 'W' : 'E') . ltrim($longitude, '+-'));
-        }
+        $this->addMap($place, $location);
         $this->addText($place, $this->options->version === GedcomVersion::V555 ? '_ZIP' : '_POST', $this->getZip($location));
         $this->addText($place, '_REGION', $location['region_name']);
         $this->addText($place, '_COUNTRY', $location['country_name']);
         $this->addText($place, 'NOTE', $this->join("\n", $location['lo_comment'], $location['location_link']));
+        $this->addPlaceRecord($place, $uid, $name);
+    }
+
+    /**
+     * @param array<string, mixed> $location
+     */
+    private function addMap(GedcomNode $node, array $location): void
+    {
+        $latitude = str_replace(',', '.', trim((string)$location['latitude']));
+        $longitude = str_replace(',', '.', trim((string)$location['longitude']));
+        if (is_numeric($latitude) && is_numeric($longitude)) {
+            $map = $node->add('MAP');
+            $map->add('LATI', ((float)$latitude < 0 ? 'S' : 'N') . ltrim($latitude, '+-'));
+            $map->add('LONG', ((float)$longitude < 0 ? 'W' : 'E') . ltrim($longitude, '+-'));
+        }
+    }
+
+    /**
+     * Adds a link to the record of the place. It contains every field, so different places are never mixed up.
+     */
+    private function addPlaceRecord(GedcomNode $node, int $uid, string $name): void
+    {
+        $node->add('_LOC', '', 'P' . $uid);
+        if (isset($this->usedLocations[$uid])) {
+            return;
+        }
+        $location = $this->tree->locations[$uid];
+        $this->usedLocations[$uid] = $record = new GedcomNode('_LOC', '', 'P' . $uid);
+        $record->add('NAME', $name);
+        $this->addText($record, $this->options->version === GedcomVersion::V555 ? '_ZIP' : '_POST', $this->getZip($location));
+        $this->addMap($record, $location);
+        $latitude = trim((string)$location['latitude']);
+        $longitude = trim((string)$location['longitude']);
+        if (preg_grep('/^-?\d{1,3}(\.\d+)?$/D', [$latitude, $longitude]) !== [$latitude, $longitude]) {
+            $this->addText($record, '_LATI', $latitude);
+            $this->addText($record, '_LONG', $longitude);
+        }
+        $this->addText($record, '_CITY', $location['city']);
+        $this->addText($record, '_REGION', $location['region_name']);
+        $this->addText($record, '_COUNTRY', $location['country_name']);
+        $this->addText($record, 'NOTE', $location['lo_comment']);
+        $this->addText($record, '_LINK', $location['location_link']);
+        if (trim((string)$location['city']) !== '') {
+            $this->addArea($record, (string)$location['region_name'], (string)$location['country_name']);
+        }
+    }
+
+    /**
+     * Connects a place with its region, and the region with its country, so other programs know which part of the name is what.
+     */
+    private function addArea(GedcomNode $record, string $region, string $country): void
+    {
+        $name = $this->join(', ', $region, $country);
+        if ($name === '') {
+            return;
+        }
+        $area = $this->areas[$region . '|' . $country] ?? null;
+        if ($area === null) {
+            $this->areas[$region . '|' . $country] = $area = new GedcomNode('_LOC', '', 'PA' . (count($this->areas) + 1));
+            $area->add('NAME', $region !== '' ? $region : $country);
+            $area->add('TYPE', $region !== '' ? 'Region' : 'Country');
+            $this->addText($area, '_REGION', $region);
+            $this->addText($area, '_COUNTRY', $country);
+            if ($region !== '') {
+                $this->addArea($area, '', $country);
+            }
+        }
+        $record->add('_LOC', '', $area->id)->add('TYPE', 'POLI');
     }
 
     private function addSource(GedcomNode $node, int $uid): void
@@ -349,6 +544,7 @@ final class GedcomExporter
             $this->sources[$id] = new GedcomNode('SOUR', '', $id);
             $this->addText($this->sources[$id], 'TITL', $source['source']);
             $this->addText($this->sources[$id], 'NOTE', $this->join("\n", $source['s_comment'], $source['source_link']));
+            $this->addText($this->sources[$id], '_LINK', $source['source_link']);
         }
         $node->add('SOUR', '', $id);
     }
@@ -470,6 +666,7 @@ final class GedcomExporter
         if (!isset($this->sources[$id])) {
             $this->sources[$id] = new GedcomNode('SOUR', '', $id);
             $this->sources[$id]->add('TITL', $text);
+            $this->sources[$id]->add('_USE', 'text');
         }
         $record->add('SOUR', '', $id);
     }
@@ -504,17 +701,23 @@ final class GedcomExporter
                     $this->addText($address, 'STAE', $city['region_name']);
                     $this->addText($address, 'POST', $zip);
                     $this->addText($address, 'CTRY', $city['country_name']);
+                    $this->addPlaceRecord($address, $cityUid, $this->getPlaceName($city));
                 }
             } else {
                 $this->addRemark('contacts');
             }
+        } elseif ((int)$person['address_in_use'] === 1 && ($this->options->withContacts || !isset($this->living[$uid]))) {
+            $record->add('_INUSE', 'Y');
         }
         foreach (['phone' => 'PHON', 'mobile' => 'PHON', 'email' => 'EMAIL'] as $field => $tag) {
             if (trim((string)$person[$field]) === '') {
                 continue;
             }
             if ($this->options->withContacts) {
-                $this->addText($contact, $tag, $person[$field]);
+                $node = $contact->add($tag, trim((string)$person[$field]));
+                if ($tag === 'PHON') {
+                    $node->add('_TYPE', $field);
+                }
             } else {
                 $this->addRemark('contacts');
             }
@@ -573,6 +776,10 @@ final class GedcomExporter
             return null;
         }
 
+        if ($family->marriage === null && count($record->all('HUSB', 'WIFE')) === 2) {
+            // Nothing tells whether the parents were a couple.
+            $record->add('_STAT', 'UNKNOWN');
+        }
         if ($family->marriage !== null && array_filter($family->getParents(), $this->isComplete(...)) === $family->getParents()) {
             $this->addMarriage($record, $family);
         }
@@ -585,6 +792,9 @@ final class GedcomExporter
         $marriage = $family->marriage;
         $label = implode(' – ', array_map($this->getLabel(...), $family->getParents()));
         $isMarried = (int)$marriage['married'] === 1;
+        if (!$isMarried) {
+            $record->add('_STAT', 'NOT MARRIED');
+        }
         foreach (['marriage' => 'MARR', 'divorce' => 'DIV'] as $event => $tag) {
             $isConfirmed = $event === 'marriage' ? $isMarried : (int)$marriage['divorced'] === 1;
             $node = $this->buildEvent($tag, $marriage, $event, $label);
@@ -668,7 +878,12 @@ final class GedcomExporter
      */
     private function cleanName(string $name): string
     {
-        return trim(preg_replace('/\s+/u', ' ', str_replace('/', '-', $name)) ?? '');
+        return $this->toLine(str_replace('/', '-', $name));
+    }
+
+    private function toLine(string $text): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', $text) ?? '');
     }
 
     private function addText(GedcomNode $node, string $tag, mixed $text): void

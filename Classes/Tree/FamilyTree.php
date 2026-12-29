@@ -10,6 +10,7 @@ namespace KBM\GyGedcom\Tree;
  * @phpstan-type Row array<string, mixed>
  * @phpstan-import-type Photo from PhotoLoader
  * @phpstan-import-type PhotoFile from PhotoLoader
+ * @phpstan-type NameDetails array{long:string, short:string, comment:string, isNobility:bool}
  */
 final class FamilyTree
 {
@@ -24,6 +25,7 @@ final class FamilyTree
      * @param int $hiddenPeople Number of people who are hidden and therefore missing
      * @param array<int, list<Photo>> $photos Photos and other files by person, also of hidden people
      * @param array<int, PhotoFile> $files
+     * @param array<string, array<int, NameDetails>> $nameDetails Long and short form and comment of the names, by table and uid
      */
     public function __construct(
         public readonly array $people,
@@ -35,7 +37,8 @@ final class FamilyTree
         public readonly array $links = [],
         public readonly int $hiddenPeople = 0,
         public readonly array $photos = [],
-        public readonly array $files = []
+        public readonly array $files = [],
+        public readonly array $nameDetails = []
     ) {
     }
 
@@ -59,6 +62,16 @@ final class FamilyTree
     public function getName(string $table, mixed $value): string
     {
         return trim($this->names[$table][self::getUid($value)] ?? '');
+    }
+
+    /**
+     * Returns the uids of the names of a person that are stored in a separate table and have a text, in their order.
+     *
+     * @return list<int>
+     */
+    public function getLinkedUids(string $field, string $table, int $personUid): array
+    {
+        return array_values(array_filter($this->links[$field][$personUid] ?? [], fn (int $uid): bool => trim($this->names[$table][$uid] ?? '') !== ''));
     }
 
     /**

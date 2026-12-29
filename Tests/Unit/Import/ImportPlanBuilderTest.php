@@ -268,12 +268,83 @@ final class ImportPlanBuilderTest extends TestCase
     {
         yield 'complete' => ['Trier, Saarland, Germany', 'Trier|0|54|88'];
         yield 'without region' => ['Trier, Deutschland', 'Trier|0|54|0'];
-        yield 'commas in the name' => ['Johnstown, Cambria Co. ,PA, United States of America', 'Johnstown, Cambria Co. ,PA|0|220|0'];
+        yield 'commas in the name' => ['Johnstown, Cambria Co. ,PA, United States of America', 'Johnstown, Cambria Co.|0|220|38'];
         yield 'county' => ['Philadelphia, Philadelphia, Pennsylvania, United States of America', 'Philadelphia, Philadelphia|0|220|38'];
         yield 'unknown country' => ['Trier, Kurtrier', 'Trier, Kurtrier|0|0|0'];
         yield 'country only' => ['Deutschland', 'Deutschland|0|54|0'];
         yield 'region only' => ['Saarland, Deutschland', 'Saarland|0|54|0'];
+        yield 'region without country' => ['Wadern, Saarland', 'Wadern|0|54|88'];
+        yield 'state and short country' => ['Greenwich, New York, U.S.', 'Greenwich|0|220|43'];
+        yield 'city that is called like a state' => ['New York', 'New York|0|220|0'];
+        yield 'county and part of the United Kingdom' => ['Ipswich, Suffolk, England', 'Ipswich|0|74|414'];
+        yield 'code that may be a country' => ['Berlin, DE', 'Berlin, DE|0|0|0'];
         yield 'empty levels' => ['Trier, , , Deutschland', 'Trier|0|54|0'];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('stateCodes')]
+    public function testStateCodesDependOnTheOtherPlaces(array $names, array $expected): void
+    {
+        $lines = '';
+        foreach ($names as $index => $name) {
+            $lines .= '0 @' . $index . "@ INDI\n1 BIRT\n2 PLAC " . $name . "\n";
+        }
+
+        self::assertSame($expected, array_keys($this->plan(trim($lines))->places));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, list<string>}>
+     */
+    public static function stateCodes(): iterable
+    {
+        yield 'states' => [['Albany, NY', 'Los Angeles, CA', 'Erie, Penn.', 'Dover, D.E.'], ['Albany|0|220|43', 'Los Angeles|0|220|12', 'Erie|0|220|38', 'Dover|0|220|15']];
+        yield 'same place in two spellings' => [['Los Angeles, CA', 'Los Angeles, California'], ['Los Angeles|0|220|12']];
+        yield 'state that is called like a country' => [['Albany, NY', 'Atlanta, Georgia'], ['Albany|0|220|43', 'Atlanta|0|220|19']];
+        yield 'country that is called like a state' => [['Tbilisi, Georgia'], ['Tbilisi|0|77|0']];
+        yield 'codes of countries' => [['Berlin, DE', 'Paris, FR', 'Albany, NY'], ['Berlin, DE|0|0|0', 'Paris, FR|0|0|0', 'Albany, NY|0|0|0']];
+        yield 'not clear' => [['Berlin, DE', 'Toronto, CA'], ['Berlin, DE|0|0|0', 'Toronto, CA|0|0|0']];
+    }
+
+    public function testEnglandIsKeptAsComment(): void
+    {
+        $plan = $this->plan("0 @1@ INDI\n1 BIRT\n2 PLAC London, England");
+
+        self::assertSame(['London|0|74|0'], array_keys($plan->places));
+        self::assertSame('England', $plan->places['London|0|74|0']->fields['lo_comment']);
+    }
+
+    public function testStateOfMarriageAndCauseAtBirth(): void
+    {
+        $plan = $this->plan(<<<'GED'
+            0 @1@ INDI
+            1 SEX M
+            1 BIRT
+            2 CAUS Cholera
+            1 DEAT
+            2 DATE 1855
+            0 @2@ INDI
+            1 SEX F
+            0 @3@ INDI
+            1 SEX F
+            0 @4@ FAM
+            1 HUSB @1@
+            1 WIFE @2@
+            1 MARR
+            2 DATE 1840
+            1 _MSTAT current
+            0 @5@ FAM
+            1 HUSB @1@
+            1 WIFE @3@
+            1 _MSTAT divorced
+            GED);
+
+        self::assertSame('Cholera', $plan->people['1']->fields['death_reason']);
+        self::assertSame('', $plan->people['1']->fields['comment'] ?? '');
+        self::assertSame([0, 1], array_map(static fn ($marriage): int => $marriage->fields['divorced'], $plan->marriages));
+        self::assertSame(['', ''], array_map(static fn ($marriage): string => $marriage->fields['m_comment'] ?? '', $plan->marriages));
     }
 
     #[DataProvider('separatePlaces')]
@@ -309,6 +380,20 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(255, mb_strlen((string)$plan->sources['S1']->fields['source']));
         self::assertSame(str_repeat('a', 300), $plan->sources['S1']->fields['s_comment']);
         self::assertStringContainsString('ASSO: @9@, Freund (GEDCOM: ASSO)', (string)$plan->people['1']->fields['comment']);
+    }
+
+    public function testTextSourcesOfOwnFiles(): void
+    {
+        $source = "0 @ST1@ SOUR\n1 TITL Tante\n1 _USE text";
+        self::assertSame([], $this->plan("0 @1@ INDI\n1 SOUR @ST1@\n" . $source)->sources);
+
+        // Another program used it for an event.
+        $plan = $this->plan("0 @1@ INDI\n1 BIRT\n2 SOUR @ST1@\n" . $source);
+        self::assertSame('ST1', $plan->people['1']->getKey('birth_source'));
+        self::assertSame(['source' => 'Tante'], $plan->sources['ST1']->fields);
+
+        // Another program added a comment.
+        self::assertSame('neu', $this->plan("0 @1@ INDI\n1 SOUR @ST1@\n" . $source . "\n1 NOTE neu")->sources['ST1']->fields['s_comment']);
     }
 
     private function plan(string $records): ImportPlan

@@ -11,8 +11,10 @@ use KBM\GyGedcom\Export\GedcomExporter;
 use KBM\GyGedcom\Export\LivingPeople;
 use KBM\GyGedcom\Export\LivingPeopleFinder;
 use KBM\GyGedcom\Gedcom\DateFormatter;
+use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\GedcomVersion;
 use KBM\GyGedcom\Gedcom\GedcomWriter;
+use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
 use KBM\GyGedcom\Tree\FamilyTree;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +50,7 @@ final class GedcomExporterTest extends TestCase
             1 SEX F
             1 BIRT
             2 DATE ABT 1850
+            3 _DATE 3 0.0.1850 0.0.0
             2 PLAC Wadern, Saarland, Deutschland
             3 MAP
             4 LATI N49.5
@@ -56,6 +59,7 @@ final class GedcomExporterTest extends TestCase
             3 _REGION Saarland
             3 _COUNTRY Deutschland
             3 NOTE Ortsteil
+            3 _LOC @P4@
             2 SOUR @S7@
             1 DEAT
             2 CAUS Fieber
@@ -70,6 +74,7 @@ final class GedcomExporterTest extends TestCase
             3 _REGION Saarland
             3 _COUNTRY Deutschland
             3 NOTE Ortsteil
+            3 _LOC @P4@
             2 TYPE current address
             2 ADDR Weg 1
             3 CONT 66687 Wadern
@@ -77,7 +82,9 @@ final class GedcomExporterTest extends TestCase
             3 STAE Saarland
             3 POST 66687
             3 CTRY Deutschland
+            3 _LOC @P4@
             2 PHON 0123
+            3 _TYPE phone
             2 EMAIL a@@b.de
             1 FAMS @F1@
             1 SOUR @ST1@
@@ -105,6 +112,51 @@ final class GedcomExporterTest extends TestCase
             GED, $text);
         $this->assertLines("1 FAMC @F1@\n2 PEDI foster\n2 NOTE seit 1990", $text);
         $this->assertLines("1 ASSO @I2@\n2 RELA Taufpate", $text);
+    }
+
+    public function testFosterParentsWhoAreNoCouple(): void
+    {
+        $tree = $this->buildTree();
+        $relations = [
+            1 => ['uid' => 1, 'rself' => '4', 'relation' => '3', 'r_comment' => 'Pflegevater'],
+            2 => ['uid' => 2, 'rself' => '3', 'relation' => '1', 'r_comment' => 'Adoptivmutter'],
+            3 => ['uid' => 3, 'rself' => '3', 'relation' => '2', 'r_comment' => 'Adoptivvater'],
+        ];
+        $text = $this->export(
+            new FamilyTree($tree->people, $tree->marriages, $relations, $tree->locations, $tree->sources, $tree->names, $tree->links),
+            new ExportOptions(livingPeople: LivingPeople::Complete)
+        )->content;
+
+        $this->assertLines("0 @F2@ FAM\n1 HUSB @I3@\n1 CHIL @I4@", $text);
+        $this->assertLines("1 FAMC @F2@\n2 PEDI foster", $text);
+        // The child is already connected with this family.
+        $this->assertLines("1 ASSO @I1@\n2 RELA Adoptivmutter\n1 ASSO @I2@\n2 RELA Adoptivvater", $text);
+    }
+
+    public function testNothingIsLostAfterTheImport(): void
+    {
+        $tree = $this->buildTree();
+        $people = $tree->people;
+        $people[2] = [...$people[2], 'address_in_use' => 1, 'phone' => '0178 1234', 'mobile' => '0044 77', 'source_general' => str_repeat('Tante Anna ', 30)];
+        $marriage = [...$tree->marriages[5], 'f_marriage_name' => '1'];
+        $sources = [7 => ['uid' => 7, 'source' => 'Wikipedia', 's_comment' => "one\nhttps://a.de/1", 'source_link' => 'https://a.de/2']];
+        foreach (GedcomVersion::cases() as $version) {
+            $text = $this->export(
+                new FamilyTree($people, [5 => $marriage], [], $tree->locations, $sources, $tree->names, $tree->links),
+                new ExportOptions($version, LivingPeople::Complete, withContacts: true)
+            )->content;
+            $plan = TestEnvironment::plan(TestEnvironment::parse($text));
+
+            self::assertSame(1, $plan->people['I2']->fields['address_in_use']);
+            self::assertSame('0178 1234', $plan->people['I2']->fields['phone']);
+            self::assertSame('0044 77', $plan->people['I2']->fields['mobile']);
+            self::assertSame(trim($people[2]['source_general']), $plan->people['I2']->fields['source_general']);
+            self::assertSame('Selmer', $plan->marriages[0]->getKey('f_marriage_name'));
+            // Texts of people are no sources of their own.
+            self::assertSame(['S7'], array_keys($plan->sources));
+            self::assertSame(['source' => 'Wikipedia', 's_comment' => "one\nhttps://a.de/1", 'source_link' => 'https://a.de/2'], $plan->sources['S7']->fields);
+            self::assertSame([], $plan->withoutField);
+        }
     }
 
     public function testOnlyNamesOfLivingPeople(): void
@@ -220,6 +272,142 @@ final class GedcomExporterTest extends TestCase
         self::assertStringNotContainsString('_POST', $text);
     }
 
+    public function testPlacesWithTheSameNameStayDifferent(): void
+    {
+        $place = ['zip' => 0, 'latitude' => '', 'longitude' => '', 'lo_comment' => '', 'location_link' => '', 'country_name' => '', 'region_name' => ''];
+        $tree = new FamilyTree(
+            [
+                1 => $this->person(1, ['death_year' => 1900, 'birth_location' => '1', 'death_location' => '2', 'burial_location' => '3', 'baptism_location' => '4']),
+                2 => $this->person(2, ['death_year' => 1900, 'birth_location' => '1', 'city' => '5', 'death_location' => '6']),
+            ],
+            locations: [
+                1 => ['city' => 'Neustadt', 'lo_comment' => 'an der Weinstraße', 'location_link' => 'https://a.example'] + $place,
+                2 => ['city' => 'Neustadt', 'lo_comment' => 'im Schwarzwald', 'latitude' => "49° 16' N", 'longitude' => "6° 47' E"] + $place,
+                3 => ['city' => '', 'country_name' => 'Deutschland'] + $place,
+                4 => ['city' => 'Deutschland', 'country_name' => 'Deutschland'] + $place,
+                5 => ['city' => 'Trier', 'zip' => 54290, 'latitude' => '49.75', 'longitude' => '6.6', 'region_name' => '', 'country_name' => 'Deutschland'] + $place,
+                6 => ['city' => 'Hof, Saarland', 'region_name' => 'Saarland', 'country_name' => 'Deutschland'] + $place,
+            ]
+        );
+
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            $get = static fn (string $person, string $field): array => $plan->places[$plan->people[$person]->getKey($field)]->fields;
+
+            self::assertCount(6, $plan->places);
+            self::assertSame($plan->people['I1']->getKey('birth_location'), $plan->people['I2']->getKey('birth_location'));
+            self::assertSame(['an der Weinstraße', 'https://a.example'], [$get('I1', 'birth_location')['lo_comment'], $get('I1', 'birth_location')['location_link']]);
+            self::assertSame(["49° 16' N", "6° 47' E", 'im Schwarzwald'], [$get('I1', 'death_location')['latitude'], $get('I1', 'death_location')['longitude'], $get('I1', 'death_location')['lo_comment']]);
+            self::assertSame(['', 54], [$get('I1', 'burial_location')['city'], $get('I1', 'burial_location')['country']]);
+            self::assertSame(['Deutschland', 54], [$get('I1', 'baptism_location')['city'], $get('I1', 'baptism_location')['country']]);
+            self::assertSame(['Trier', 54290, '49.75', '6.6'], [$get('I2', 'city')['city'], $get('I2', 'city')['zip'], $get('I2', 'city')['latitude'], $get('I2', 'city')['longitude']]);
+            self::assertSame(['Hof, Saarland', 88], [$get('I2', 'death_location')['city'], $get('I2', 'death_location')['region']]);
+        }
+    }
+
+    public function testNamesKeepTheirPartsAndDetails(): void
+    {
+        $details = static fn (string $long, string $short = '', string $comment = '', bool $isNobility = false): array => ['long' => $long, 'short' => $short, 'comment' => $comment, 'isNobility' => $isNobility];
+        $tree = new FamilyTree(
+            [
+                1 => $this->person(1, ['death_year' => 1900, 'birth_name' => '1', 'denomination' => '1', 'profession' => '1']),
+                2 => $this->person(2, ['death_year' => 1900, 'gender' => 'm']),
+            ],
+            [1 => $this->marriage(1, 1, 2, ['f_marriage_name' => '2'])],
+            names: [
+                'givennames' => [1 => 'Anna Maria', 2 => 'Eva'], 'surnames' => [1 => 'Meyer/Maier', 2 => 'Schmidt/Schmitt'], 'titles' => [1 => 'Dr. med.', 2 => 'Baron, Lord', 3 => 'Marquess'],
+                'namesuffixes' => [1 => 'Jr.', 2 => 'M.A., B.A.'], 'denomination' => [1 => 'rk'], 'profession' => [1 => 'Magd'],
+            ],
+            links: ['first_name' => [1 => [1, 2]], 'title' => [1 => [1, 2, 3]], 'name_suffix' => [1 => [1, 2]]],
+            nameDetails: [
+                'titles' => [1 => $details('Doctor medicinae', 'Dr. med.', "one\ntwo"), 2 => $details('Baron, Lord', 'Baron, Lord'), 3 => $details('Marquess', 'Marquess', '', true)],
+                'denomination' => [1 => $details('', 'rk')],
+                'profession' => [1 => $details('Magd')],
+                'surnames' => [1 => $details('Meyer/Maier', '', 'two spellings')],
+            ]
+        );
+        $plan = $this->exportAndRead($tree);
+        $person = $plan->people['I1'];
+        $keys = static fn (string $field): array => $person->references[$field]['keys'];
+
+        self::assertSame(['Anna Maria', 'Eva'], $keys('first_name'));
+        self::assertSame(['Dr. med.', 'Baron, Lord', 'Marquess'], $keys('title'));
+        self::assertSame(['Jr.', 'M.A., B.A.'], $keys('name_suffix'));
+        self::assertSame(['Meyer/Maier'], $keys('birth_name'));
+        self::assertSame('Schmidt/Schmitt', $plan->marriages[0]->getKey('f_marriage_name'));
+        self::assertSame(['long' => 'Doctor medicinae', 'short' => 'Dr. med.', 'comment' => "one\ntwo"], $plan->nameDetails['titles']['Dr. med.']);
+        self::assertSame(['isNobility' => true], $plan->nameDetails['titles']['Marquess']);
+        self::assertSame(['long' => '', 'short' => 'rk', 'comment' => ''], $plan->nameDetails['denomination']['rk']);
+        self::assertSame('two spellings', $plan->nameDetails['surnames']['Meyer/Maier']['comment']);
+        self::assertArrayNotHasKey('profession', $plan->nameDetails);
+        self::assertSame('', $person->fields['comment'] ?? '');
+    }
+
+    public function testUnusualValuesComeBack(): void
+    {
+        $dates = [
+            ['birth_precision' => 3, 'birth_year' => 1900],
+            ['birth_precision' => 0, 'birth_day' => 5, 'birth_month' => 5],
+            ['birth_precision' => 0, 'birth_day' => 5, 'birth_year' => 1900, 'birth_year_two' => 1902],
+        ];
+        $tree = new FamilyTree(array_map(fn (int $uid): array => $this->person($uid, ['gender' => 'd', 'death_year' => 1950, ...$dates[$uid - 1]]), [1 => 1, 2 => 2, 3 => 3]));
+
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            foreach ($dates as $index => $date) {
+                $fields = $plan->people['I' . ($index + 1)]->fields;
+                self::assertEquals(array_filter($date), array_filter(array_intersect_key($fields, $this->event('birth'))));
+                self::assertSame('d', $fields['gender']);
+                self::assertSame('', $fields['comment'] ?? '');
+            }
+        }
+    }
+
+    public function testChangedDateOfAnotherProgramWins(): void
+    {
+        $plan = TestEnvironment::plan(TestEnvironment::parseRecords("0 @I1@ INDI\n1 SEX M\n2 _SEX X\n1 BIRT\n2 DATE 1860\n3 _DATE 3 0.0.1850 0.0.0"));
+
+        self::assertSame(1860, $plan->people['I1']->fields['birth_year']);
+        self::assertSame('m', $plan->people['I1']->fields['gender']);
+    }
+
+    public function testCouplesKeepStateAndOrder(): void
+    {
+        $dead = ['death_year' => 1900];
+        $tree = new FamilyTree(
+            [
+                1 => $this->person(1, [...$dead, 'gender' => 'm']), 2 => $this->person(2, $dead), 3 => $this->person(3, $dead), 4 => $this->person(4, $dead),
+                5 => $this->person(5, [...$dead, 'father' => '1', 'mother' => '4']),
+            ],
+            [
+                1 => $this->marriage(1, 1, 2, ['marriage_year' => 1850, 'sorting_self' => 2, 'sorting_spouse' => 1]),
+                2 => $this->marriage(2, 1, 3, ['marriage_year' => 1860, 'married' => 0, 'divorced' => 1, 'sorting_self' => 1, 'sorting_spouse' => 1]),
+            ]
+        );
+        $plan = $this->exportAndRead($tree);
+
+        // The parents of the child have no marriage record.
+        self::assertCount(2, $plan->marriages);
+        $marriages = array_column(array_map(static fn ($marriage): array => [$marriage->getKey('spouse'), $marriage], $plan->marriages), 1, 0);
+        self::assertSame([1, 0, 2], [$marriages['I2']->fields['married'], $marriages['I2']->fields['divorced'], $marriages['I2']->positions['self']]);
+        self::assertSame([0, 1, 1], [$marriages['I3']->fields['married'], $marriages['I3']->fields['divorced'], $marriages['I3']->positions['self']]);
+        self::assertSame('I4', $plan->people['I5']->getKey('mother'));
+    }
+
+    public function testFosterParentsKeepTheirOwnComments(): void
+    {
+        $comments = ['I1' => 'Foster mother since 1960', 'I2' => 'Pflegevater bis 1950'];
+        $tree = $this->buildTree();
+        $relations = [];
+        foreach ($comments as $id => $comment) {
+            $relations[] = ['uid' => count($relations) + 1, 'rself' => '4', 'relation' => substr($id, 1), 'r_comment' => $comment];
+        }
+        $plan = $this->exportAndRead(new FamilyTree($tree->people, $tree->marriages, array_combine([1, 2], $relations)));
+
+        self::assertSame($comments['I2'], $plan->relations[0]->getKey('relation') === 'I2' ? $plan->relations[0]->fields['r_comment'] : $plan->relations[1]->fields['r_comment']);
+        self::assertEqualsCanonicalizing($comments, array_map(static fn ($relation): string => $relation->fields['r_comment'], $plan->relations));
+    }
+
     public function testPhotos(): void
     {
         $photo = static fn (int $file, array $values = []): array => [...['file' => $file, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''], ...$values];
@@ -267,9 +455,22 @@ final class GedcomExporterTest extends TestCase
 
     private function export(FamilyTree $tree, ExportOptions $options): ExportResult
     {
-        $exporter = new GedcomExporter(new FamilyBuilder(), new LivingPeopleFinder(), new DateFormatter(), new GedcomWriter());
+        $exporter = new GedcomExporter(new FamilyBuilder(), new LivingPeopleFinder(), new DateFormatter(), new GedcomWriter(), new DateParser());
 
         return $exporter->export($tree, $options, new \DateTimeImmutable('2026-12-27 10:00:00'), 'test.ged');
+    }
+
+    /**
+     * Exports a tree and reads the file again. The own file must not contain anything the import does not know.
+     */
+    private function exportAndRead(FamilyTree $tree, GedcomVersion $version = GedcomVersion::V551): ImportPlan
+    {
+        $document = TestEnvironment::parse($this->export($tree, new ExportOptions($version, LivingPeople::Complete, withContacts: true))->content);
+        $check = TestEnvironment::check($document);
+        self::assertSame([], $check->withoutField);
+        self::assertNotContains('unknownRecord', array_column($check->messages, 'key'));
+
+        return TestEnvironment::plan($document);
     }
 
     private function assertLines(string $expected, string $text): void

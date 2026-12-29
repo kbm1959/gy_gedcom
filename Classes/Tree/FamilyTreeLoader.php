@@ -17,22 +17,20 @@ final class FamilyTreeLoader
 {
     private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
 
-    /** Column with the text, by table */
+    /** Column with the text, the other form of it and the comment, by table */
     private const NAME_COLUMNS = [
-        'surnames' => 'sn_name',
-        'givennames' => 'gn_name',
-        'titles' => 'title_short',
-        'titlesuffixes' => 'title_suffix_short',
-        'namesuffixes' => 'name_suffix_short',
-        'denomination' => 'long_title',
-        'profession' => 'profession',
+        'surnames' => ['sn_name', null, 'sn_comment'],
+        'givennames' => ['gn_name', null, 'gn_comment'],
+        'titles' => ['title_short', 'title_long', 'title_comment'],
+        'namesuffixes' => ['name_suffix_short', 'name_suffix_long', 'name_suffix_comment'],
+        'denomination' => ['long_title', 'short_title', 'd_comment'],
+        'profession' => ['profession', null, 'p_comment'],
     ];
 
     /** Tables that connect people with the names above, by field */
     private const LINK_TABLES = [
         'first_name' => 'tx_genealogy_person_givennames_mm',
         'title' => 'tx_genealogy_person_titles_mm',
-        'title_suffix' => 'tx_genealogy_person_titlesuffixes_mm',
         'name_suffix' => 'tx_genealogy_person_namesuffixes_mm',
     ];
 
@@ -49,6 +47,8 @@ final class FamilyTreeLoader
     public function load(array $folders, bool $withHidden = false): FamilyTree
     {
         $people = $this->loadPeople($folders, $withHidden);
+        $names = array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS)));
+        ['photos' => $photos, 'files' => $files] = $this->photoLoader->load($folders, $withHidden);
 
         return new FamilyTree(
             $people,
@@ -56,10 +56,12 @@ final class FamilyTreeLoader
             $this->loadBetweenPeople('furtherrelation', 'rself', 'relation', $people, $withHidden),
             $this->loadLocations(),
             $this->loadSources(),
-            array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS))),
+            array_map(static fn (array $details): array => array_column($details, 'text', 'uid'), $names),
             array_map($this->loadLinks(...), self::LINK_TABLES),
             $this->countAll($folders) - count($people),
-            ...$this->photoLoader->load($folders, $withHidden)
+            $photos,
+            $files,
+            $names
         );
     }
 
@@ -141,16 +143,26 @@ final class FamilyTreeLoader
     }
 
     /**
-     * @return array<int, string>
+     * @return array<int, array{uid:int, text:string, long:string, short:string, comment:string, isNobility:bool}>
      */
     private function loadNames(string $table): array
     {
+        [$column, $otherColumn, $commentColumn] = self::NAME_COLUMNS[$table];
         $names = [];
         $rows = $this->createQueryBuilder($table)->select('*')->from(self::PREFIX . $table)->executeQuery();
         while ($row = $rows->fetchAssociative()) {
-            $short = (string)$row[self::NAME_COLUMNS[$table]];
-            // Titles may exist only in their long form.
-            $names[(int)$row['uid']] = $short !== '' ? $short : (string)($row[str_replace('_short', '_long', self::NAME_COLUMNS[$table])] ?? '');
+            $text = trim((string)$row[$column]);
+            $other = $otherColumn === null ? '' : trim((string)$row[$otherColumn]);
+            $isShort = str_contains($column, 'short');
+            $names[(int)$row['uid']] = [
+                'uid' => (int)$row['uid'],
+                // Some records have only the other form.
+                'text' => $text !== '' ? $text : $other,
+                'long' => $isShort ? $other : $text,
+                'short' => $isShort ? $text : $other,
+                'comment' => trim((string)$row[$commentColumn]),
+                'isNobility' => (bool)($row['is_nobility'] ?? false),
+            ];
         }
 
         return $names;

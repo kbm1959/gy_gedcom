@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Import;
 
+use KBM\GyGedcom\Export\FamilyBuilder;
 use KBM\GyGedcom\Export\GedcomExporter;
+use KBM\GyGedcom\Gedcom\DateFormatter;
 use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\DatePrecision;
+use KBM\GyGedcom\Gedcom\GedcomDate;
 use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
@@ -26,11 +29,6 @@ final class ImportPlanBuilder
     private const MAX_NAME_LENGTH = 255;
     private const MAX_NICKNAME_LENGTH = 100;
     private const MAX_EXAMPLE_LENGTH = 120;
-    /** Comments of further relations, which the export recognizes as foster and adoptive parents */
-    private const PARENTS = [
-        'foster' => ['father' => 'Pflegevater', 'mother' => 'Pflegemutter'],
-        'adopted' => ['father' => 'Adoptivvater', 'mother' => 'Adoptivmutter'],
-    ];
     private const DATE_FIELDS = ['day' => 'day', 'month' => 'month', 'year' => 'year', 'day_two' => 'dayTwo', 'month_two' => 'monthTwo', 'year_two' => 'yearTwo'];
 
     private GedcomDocument $document;
@@ -40,8 +38,12 @@ final class ImportPlanBuilder
     private \Closure $getLabel;
     /** @var array<int, true> Lines stored in a field, by object id */
     private array $used = [];
+    /** @var array<string, string> Keys of the places by identifier of their record */
+    private array $placeKeys = [];
+    /** Whether codes like "CA" at the end of a place stand for a state */
+    private bool $withStateCodes = false;
 
-    public function __construct(private readonly DateParser $dateParser)
+    public function __construct(private readonly DateParser $dateParser, private readonly DateFormatter $dateFormatter)
     {
     }
 
@@ -55,10 +57,13 @@ final class ImportPlanBuilder
         $this->getLabel = $getLabel;
         $this->plan = new ImportPlan();
         $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
-        $this->used = [];
+        $this->used = $this->placeKeys = [];
+        $this->withStateCodes = $countries->usesStateCodes($this->findEndsOfPlaces($document->records));
 
         foreach ($document->getRecords('SOUR') as $source) {
-            $this->addSourceRecord($source);
+            if (!$this->isOnlyText($source)) {
+                $this->addSourceRecord($source);
+            }
         }
         $marriedNames = [];
         foreach ($document->getRecords('INDI') as $person) {
@@ -94,7 +99,50 @@ final class ImportPlanBuilder
             }
         }
 
+        $this->addTerms();
+
         return $this->plan;
+    }
+
+    /**
+     * Returns whether the record of a place contains the separate fields the export of this extension writes.
+     */
+    public static function isOwnPlace(GedcomNode $record): bool
+    {
+        return $record->tag === '_LOC' && $record->all('_CITY', '_REGION', '_COUNTRY') !== [];
+    }
+
+    /**
+     * @param list<GedcomNode> $nodes
+     * @return iterable<string> Last part of the name of each place without a separate country
+     */
+    private function findEndsOfPlaces(array $nodes): iterable
+    {
+        foreach ($nodes as $node) {
+            if ($node->tag === 'PLAC' && $node->first('_COUNTRY') === null) {
+                yield $this->splitLast(trim($this->toLine($node->value), ' ,'))[1];
+            }
+            yield from $this->findEndsOfPlaces($node->children);
+        }
+    }
+
+    /**
+     * Reads the long and short forms and the comments of names, titles, denominations and professions.
+     */
+    private function addTerms(): void
+    {
+        foreach ($this->document->getRecords('_TERM') as $record) {
+            $table = array_search($record->getValue('TYPE'), GedcomExporter::TERMS, true);
+            $text = $this->toLine($record->getValue('NAME'));
+            if ($table !== false && isset($this->plan->names[$table][$text])) {
+                $this->plan->nameDetails[$table][$text] = [
+                    ...$this->plan->nameDetails[$table][$text] ?? [],
+                    'long' => $this->shorten($this->toLine($record->getValue('_LONG')), self::MAX_NAME_LENGTH),
+                    'short' => $this->shorten($this->toLine($record->getValue('_SHORT')), self::MAX_NAME_LENGTH),
+                    'comment' => trim($record->getValue('NOTE')),
+                ];
+            }
+        }
     }
 
     private function use(GedcomNode ...$nodes): void
@@ -134,8 +182,30 @@ final class ImportPlanBuilder
         }
         $title = $this->take($source, 'TITL') ?: $this->take($source, 'ABBR') ?: '@' . $source->id . '@';
         $draft = $this->plan->sources[$source->id] = $this->createSource($title);
+        if ($source->getValue('_USE') === 'text') {
+            $this->take($source, '_USE');
+        }
         $this->addNotes($draft, 's_comment', $source);
+        $link = trim($source->getValue('_LINK'));
+        if (preg_match('#^https?://\S+$#', $link) === 1) {
+            $draft->fields['source_link'] = $this->take($source, '_LINK');
+            // The export also writes the link as last line of the note, because other programs do not know the field.
+            $lines = explode("\n", (string)($draft->fields['s_comment'] ?? ''));
+            if (end($lines) === $link) {
+                array_pop($lines);
+                $draft->fields['s_comment'] = trim(implode("\n", $lines));
+            }
+        }
         $this->addRest($draft, 's_comment', $source);
+    }
+
+    /**
+     * Returns whether the source stands for a text at people, see the export. Another program may have added data to it.
+     */
+    private function isOnlyText(GedcomNode $source): bool
+    {
+        return $source->getValue('_USE') === 'text'
+            && array_diff(array_map(static fn (GedcomNode $node): string => $node->tag, $source->children), ['TITL', '_USE', ...self::IGNORED]) === [];
     }
 
     private function createSource(string $title): RecordDraft
@@ -157,7 +227,13 @@ final class ImportPlanBuilder
     {
         $draft = $this->plan->people[$person->id] = new RecordDraft();
         $this->use($person);
-        $draft->fields['gender'] = ['M' => 'm', 'F' => 'f', 'X' => 'd'][strtoupper($this->take($person, 'SEX'))] ?? 'u';
+        $sex = strtoupper($this->take($person, 'SEX'));
+        $sexNode = $person->first('SEX');
+        if ($sexNode !== null && $sexNode->getValue('_SEX') !== '') {
+            // Version 5.5.1 has no value for it.
+            $sex = $this->take($sexNode, '_SEX') === 'X' && $sex === 'U' ? 'X' : $sex;
+        }
+        $draft->fields['gender'] = ['M' => 'm', 'F' => 'f', 'X' => 'd'][$sex] ?? 'u';
         $marriedNames = $this->addNames($draft, $person);
 
         $this->addEvent($draft, 'birth', $person->first('BIRT'));
@@ -167,6 +243,11 @@ final class ImportPlanBuilder
         $this->addEvent($draft, 'death', $death);
         if ($death !== null) {
             $draft->fields['death_reason'] = $this->take($death, 'CAUS');
+            $birth = $person->first('BIRT');
+            if ($birth !== null && $draft->fields['death_reason'] === '') {
+                // Some programs offer this field for every event, but only a death has a cause.
+                $draft->fields['death_reason'] = $this->take($birth, 'CAUS');
+            }
         }
 
         foreach ($person->all('OCCU') as $node) {
@@ -192,6 +273,9 @@ final class ImportPlanBuilder
                 $draft->fields['address_in_use'] = 1;
             }
             $this->addContacts($draft, $residence);
+        }
+        if ($this->take($person, '_INUSE') === 'Y') {
+            $draft->fields['address_in_use'] = 1;
         }
         foreach ($person->all('SOUR') as $node) {
             $this->use($node);
@@ -222,11 +306,12 @@ final class ImportPlanBuilder
         $name = array_values(array_filter($names, static fn (GedcomNode $name): bool => !in_array($name, $marriedNames, true)))[0] ?? null;
         if ($name !== null) {
             $this->use($name);
+            $givenNames = $this->takeParts($name, 'GIVN', ' ');
             ['given' => $given, 'surname' => $surname] = $this->splitName($name);
-            foreach ($this->splitList($this->take($name, 'NPFX')) as $title) {
+            foreach ($this->takeParts($name, 'NPFX', ', ') ?? $this->splitList($this->take($name, 'NPFX')) as $title) {
                 $this->addNameText($draft, 'title', 'titles', $title);
             }
-            foreach ($this->splitList($this->take($name, 'NSFX')) as $suffix) {
+            foreach ($this->takeParts($name, 'NSFX', ', ') ?? $this->splitList($this->take($name, 'NSFX')) as $suffix) {
                 $this->addNameText($draft, 'name_suffix', 'namesuffixes', $suffix);
             }
             $this->addNameText($draft, 'birth_name', 'surnames', $surname);
@@ -243,14 +328,36 @@ final class ImportPlanBuilder
             $this->take($nameNode, 'NICK');
             $draft->fields['nickname'] = $nickname;
         }
-        foreach (preg_split('/[\s,]+/u', $given, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $givenName) {
+        foreach ($givenNames ?? preg_split('/[\s,]+/u', $given, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $givenName) {
             $this->addNameText($draft, 'first_name', 'givennames', $givenName);
         }
         foreach ($person->all('TITL') as $title) {
             $this->addName($draft, 'title', 'titles', $title);
+            $text = $this->toLine($title->value);
+            if (isset($this->plan->names['titles'][$text])) {
+                $this->plan->nameDetails['titles'][$text]['isNobility'] = true;
+            }
         }
 
         return $marriedNames;
+    }
+
+    /**
+     * Returns the single parts of a name if the file contains them, see the export.
+     *
+     * @return list<string>|null
+     */
+    private function takeParts(GedcomNode $name, string $tag, string $separator): ?array
+    {
+        $nodes = $name->all('_' . $tag);
+        $parts = array_map(fn (GedcomNode $node): string => $this->toLine($node->value), $nodes);
+        // Another program may have changed only the complete text.
+        if ($parts === [] || implode($separator, $parts) !== $this->toLine($name->getValue($tag))) {
+            return null;
+        }
+        $this->use(...$nodes, ...$name->all($tag));
+
+        return $parts;
     }
 
     /**
@@ -266,7 +373,8 @@ final class ImportPlanBuilder
         }
         $parts = explode('/', $this->toLine($name->value));
         if (count($parts) > 1 && trim($parts[1]) !== '') {
-            $surname = trim($parts[1]);
+            // The name can not contain slashes, SURN can.
+            $surname = str_replace('/', '-', $surname) === trim($parts[1]) ? $surname : trim($parts[1]);
         }
         if ($given === '') {
             $given = trim($parts[0]);
@@ -314,7 +422,8 @@ final class ImportPlanBuilder
         }
         $this->use($node);
         $dateNode = $node->first('DATE');
-        $date = $dateNode === null ? null : $this->dateParser->parse($dateNode->value);
+        $exactDate = $dateNode === null ? null : $this->takeExactDate($dateNode);
+        $date = $exactDate ?? ($dateNode === null ? null : $this->dateParser->parse($dateNode->value));
         if ($dateNode !== null && $date !== null) {
             $draft->fields[$event . '_precision'] = $date->precision->value;
             foreach (self::DATE_FIELDS as $suffix => $property) {
@@ -324,7 +433,7 @@ final class ImportPlanBuilder
                 $this->plan->messages[] = new Message('julianDate', $dateNode->line, $this->toLine($dateNode->value));
             }
             // The calendar and texts in brackets have no field, so the original date also gets to the comment.
-            if (!$date->isJulian && !str_contains($dateNode->value, '(')) {
+            if ($exactDate !== null || (!$date->isJulian && !str_contains($dateNode->value, '('))) {
                 $this->use($dateNode);
             }
         } elseif ($dateNode !== null && trim($dateNode->value) !== '') {
@@ -341,10 +450,30 @@ final class ImportPlanBuilder
     }
 
     /**
+     * Reads the separate fields of a date, which the export adds if the date itself does not tell them.
+     */
+    private function takeExactDate(GedcomNode $node): ?GedcomDate
+    {
+        if (preg_match('/^(\d) (\d+)\.(\d+)\.(\d+) (\d+)\.(\d+)\.(\d+)$/D', $node->getValue('_DATE'), $matches) !== 1) {
+            return null;
+        }
+        [, $precision, $day, $month, $year, $dayTwo, $monthTwo, $yearTwo] = array_map(intval(...), $matches);
+        $date = new GedcomDate(DatePrecision::tryFrom($precision) ?? DatePrecision::Exactly, $day, $month, $year, $dayTwo, $monthTwo, $yearTwo);
+        $this->take($node, '_DATE');
+
+        // Another program may have changed only the date itself.
+        return $this->dateFormatter->format($date) === trim($node->value) ? $date : null;
+    }
+
+    /**
      * Returns the key of the source a line refers to. The source may also be written there as text.
      */
     private function findSource(GedcomNode $node): string
     {
+        $record = $node->pointer === '' ? null : $this->document->find($node->pointer, 'SOUR');
+        if ($record !== null) {
+            $this->addSourceRecord($record);
+        }
         if ($node->pointer !== '' && isset($this->plan->sources[$node->pointer])) {
             return $node->pointer;
         }
@@ -374,7 +503,14 @@ final class ImportPlanBuilder
             return;
         }
         $this->use($node);
-        ['city' => $name, 'country' => $country, 'region' => $region] = $this->splitPlace($node, $name);
+        $key = $this->findPlaceOfRecord($node, $name);
+        if ($key !== null) {
+            $this->use(...$node->all('_POST', '_ZIP', '_REGION', '_COUNTRY', 'NOTE'));
+            array_map($this->useAll(...), $node->all('MAP'));
+            $draft->refer($field, 'location', $key);
+            return;
+        }
+        ['city' => $name, 'country' => $country, 'region' => $region, 'comment' => $comment] = $this->splitPlace($node, $name);
         $place = new RecordDraft();
         $place->fields = ['city' => $name, 'zip' => (int)($this->take($node, '_POST') ?: $this->take($node, '_ZIP')), 'country' => $country, 'region' => $region];
         $map = $node->first('MAP');
@@ -386,6 +522,7 @@ final class ImportPlanBuilder
                 $place->fields += ['latitude' => $latitude, 'longitude' => $longitude];
             }
         }
+        $place->addText('lo_comment', $comment);
         $this->addNotes($place, 'lo_comment', $node);
         $lines = explode("\n", (string)($place->fields['lo_comment'] ?? ''));
         if (preg_match('#^https?://\S+$#', end($lines)) === 1) {
@@ -396,9 +533,66 @@ final class ImportPlanBuilder
     }
 
     /**
+     * Returns the key of the place whose record a line refers to, if the record is from this extension and still fits.
+     */
+    private function findPlaceOfRecord(GedcomNode $node, string $name): ?string
+    {
+        $link = $node->first('_LOC');
+        $record = $link === null ? null : $this->document->find($link->pointer, '_LOC');
+        if ($record === null || !self::isOwnPlace($record)) {
+            return null;
+        }
+        $this->use($link);
+        $countryName = $this->toLine($record->getValue('_COUNTRY'));
+        $country = $this->countries->findCountry($countryName);
+        $region = $this->countries->findRegion($country, $this->toLine($record->getValue('_REGION')));
+        // Another program may have changed only the line at the event. Unknown countries stay part of the name.
+        if ($name !== trim($this->toLine($record->getValue('NAME')), ' ,')
+            || ($country === 0 && $countryName !== '')
+            || ($region === 0 && $record->getValue('_REGION') !== '')
+        ) {
+            return null;
+        }
+
+        return $this->placeKeys[$record->id] ??= $this->addPlaceRecord($record, $country, $region);
+    }
+
+    private function addPlaceRecord(GedcomNode $record, int $country, int $region): string
+    {
+        $this->use(...$record->all('NAME', '_REGION', '_COUNTRY'));
+        // Links to the region and the country
+        array_map($this->useAll(...), $record->all('_LOC', 'MAP'));
+        $place = new RecordDraft();
+        $place->fields = [
+            'city' => $this->shorten($this->toLine($this->take($record, '_CITY')), self::MAX_NAME_LENGTH),
+            'zip' => (int)($this->take($record, '_POST') ?: $this->take($record, '_ZIP')),
+            'country' => $country,
+            'region' => $region,
+            'latitude' => $this->take($record, '_LATI') ?: $this->parseCoordinate($record->getValue('MAP', 'LATI')),
+            'longitude' => $this->take($record, '_LONG') ?: $this->parseCoordinate($record->getValue('MAP', 'LONG')),
+            'location_link' => $this->take($record, '_LINK'),
+        ];
+        $this->addNotes($place, 'lo_comment', $record);
+        $this->addRest($place, 'lo_comment', $record);
+        $place->fields = array_filter($place->fields, static fn (int|string $value): bool => $value !== '') + ['city' => ''];
+
+        $key = $this->buildPlaceKey($place);
+        // Several places may differ only in the other fields.
+        $key .= isset($this->plan->places[$key]) ? '|@' . $record->id . '@' : '';
+        $this->plan->places[$key] = $place;
+
+        return $key;
+    }
+
+    private function buildPlaceKey(RecordDraft $place): string
+    {
+        return implode('|', [$place->fields['city'], $place->fields['zip'], $place->fields['country'], $place->fields['region']]);
+    }
+
+    /**
      * Separates the country and the region from the name of a place.
      *
-     * @return array{city:string, country:int, region:int}
+     * @return array{city:string, country:int, region:int, comment:string}
      */
     private function splitPlace(GedcomNode $node, string $name): array
     {
@@ -415,11 +609,23 @@ final class ImportPlanBuilder
                 $city = $this->removeLast($city, $regionName);
             }
 
-            return ['city' => $city === '' && $region === 0 ? $countryName : $city, 'country' => $country, 'region' => $region];
+            return ['city' => $city === '' && $region === 0 ? $countryName : $city, 'country' => $country, 'region' => $region, 'comment' => ''];
         }
 
         [$city, $rest] = $this->splitLast($name);
         $country = $this->countries->findCountry($rest);
+        $guess = $this->countries->guessRegion($rest, $this->withStateCodes);
+        // "Georgia" is a country, too.
+        if ($city !== '' && $guess !== null && ($country === 0 || ($this->withStateCodes && $this->countries->hasStateCodes($guess['country'])))) {
+            return ['city' => $city, 'comment' => ''] + $guess;
+        }
+        if ($city === '' && $country === 0) {
+            // A city like "New York" or "Hamburg", or a region without a city
+            $country = $this->countries->guessRegion($rest, false)['country'] ?? 0;
+
+            return ['city' => $name, 'country' => $country, 'region' => 0, 'comment' => ''];
+        }
+        $comment = $city !== '' && $this->countries->isPartOfUnitedKingdom($rest) ? $rest : '';
         $region = 0;
         if ($country > 0) {
             $name = $city === '' ? $rest : $city;
@@ -428,7 +634,7 @@ final class ImportPlanBuilder
             $name = $region > 0 ? $city : $name;
         }
 
-        return ['city' => $name, 'country' => $country, 'region' => $region];
+        return ['city' => $name, 'country' => $country, 'region' => $region, 'comment' => $comment];
     }
 
     /**
@@ -446,7 +652,7 @@ final class ImportPlanBuilder
     private function addPlaceDraft(RecordDraft $place): string
     {
         $place->fields['city'] = $this->shorten((string)$place->fields['city'], self::MAX_NAME_LENGTH);
-        $key = implode('|', [$place->fields['city'], $place->fields['zip'], $place->fields['country'], $place->fields['region']]);
+        $key = $this->buildPlaceKey($place);
         $this->plan->places[$key] ??= $place;
         // Details may be written only at one of the events.
         $this->plan->places[$key]->fields = array_filter($this->plan->places[$key]->fields, static fn (int|string $value): bool => $value !== '') + $place->fields;
@@ -486,9 +692,15 @@ final class ImportPlanBuilder
         }
         foreach ($parent->all('PHON') as $node) {
             $number = $this->toLine($node->value);
-            $field = preg_match('/^(?:\+49|0049|0)[\s\/().-]*0?[\s\/().-]*1[567]/', $number) === 1 ? 'mobile' : 'phone';
+            $type = $node->getValue('_TYPE');
+            $isMobile = preg_match('/^(?:\+49|0049|0)[\s\/().-]*0?[\s\/().-]*1[567]/', $number) === 1;
+            // Only files of this extension tell the kind of the number.
+            $field = in_array($type, ['phone', 'mobile'], true) ? $type : ($isMobile ? 'mobile' : 'phone');
             if (!isset($draft->fields[$field])) {
                 $this->use($node);
+                if ($type === $field) {
+                    $this->take($node, '_TYPE');
+                }
                 $draft->fields[$field] = $this->shorten($number, self::MAX_NAME_LENGTH);
             }
         }
@@ -525,7 +737,14 @@ final class ImportPlanBuilder
             $hasNumericZip = preg_match('/^[1-9]\d{0,8}$/', $zip) === 1;
             $place = new RecordDraft();
             $place->fields = ['city' => $city === '' && $regionUid === 0 ? $country : $city, 'zip' => $hasNumericZip ? (int)$zip : 0, 'country' => $countryUid, 'region' => $regionUid];
-            $draft->refer('city', 'location', $this->addPlaceDraft($place));
+            if ($this->countries->isPartOfUnitedKingdom($country)) {
+                $place->fields['lo_comment'] = $this->toLine($country);
+            }
+            $record = $this->document->find($address->first('_LOC')?->pointer ?? '', '_LOC');
+            $isSame = $record !== null && $this->toLine($record->getValue('_CITY')) === $city && trim($record->getValue('_POST') ?: $record->getValue('_ZIP')) === trim($zip)
+                && $this->toLine($record->getValue('_COUNTRY')) === $this->toLine($country) && $this->toLine($record->getValue('_REGION')) === $this->toLine($region);
+            $key = $isSame ? $this->findPlaceOfRecord($address, trim($this->toLine($record->getValue('NAME')), ' ,')) : null;
+            $draft->refer('city', 'location', $key ?? $this->addPlaceDraft($place));
             // These lines are now part of the place.
             $lines = array_diff($lines, [$city, ...($hasNumericZip || $zip === '' ? [trim($zip . ' ' . $city), trim($city . ' ' . $zip)] : [])]);
             if ($countryUid > 0) {
@@ -571,7 +790,7 @@ final class ImportPlanBuilder
             foreach ($person?->all('FAMC') ?? [] as $link) {
                 if ($this->document->find($link->pointer, 'FAM') !== null) {
                     $kind = strtolower($this->take($link, 'PEDI'));
-                    $families[$id][$link->pointer] ??= ['kind' => isset(self::PARENTS[$kind]) ? $kind : 'birth', 'link' => $link];
+                    $families[$id][$link->pointer] ??= ['kind' => isset(FamilyBuilder::PARENTS[$kind]) ? $kind : 'birth', 'link' => $link];
                     $this->use($link);
                 }
             }
@@ -600,10 +819,11 @@ final class ImportPlanBuilder
                 $parents = $this->findParents((string)$familyId);
                 if ($kind !== 'birth') {
                     $note = $link === null ? '' : $this->takeNotes($link);
+                    $comments = $link === null ? [] : $this->takeParentComments($link, $note);
                     foreach ($parents as $role => $parent) {
                         $gender = $this->plan->people[$parent]->fields['gender'];
                         $role = ['m' => 'father', 'f' => 'mother'][$gender] ?? $role;
-                        $this->createRelation((string)$id, $parent, trim(self::PARENTS[$kind][$role] . ' ' . $note));
+                        $this->createRelation((string)$id, $parent, $comments[$parent] ?? trim(FamilyBuilder::PARENTS[$kind][$role] . ' ' . $note));
                     }
                 } elseif (!$hasParents) {
                     foreach ($parents as $role => $parent) {
@@ -615,6 +835,28 @@ final class ImportPlanBuilder
                 }
             }
         }
+    }
+
+    /**
+     * Returns the separate comments about foster and adoptive parents, see the export.
+     *
+     * @return array<string, string> By identifier of the parent
+     */
+    private function takeParentComments(GedcomNode $link, string $note): array
+    {
+        $comments = [];
+        foreach ($link->all('_PARENT') as $node) {
+            $this->use($node);
+            $comments[$node->pointer] = $this->takeNotes($node);
+        }
+        foreach (explode("\n", $note) as $line) {
+            // Another program may have changed only the note.
+            if (trim($line) !== '' && !str_contains(implode("\n", $comments), trim($line))) {
+                return [];
+            }
+        }
+
+        return $comments;
     }
 
     /**
@@ -660,13 +902,37 @@ final class ImportPlanBuilder
             return;
         }
 
+        $status = strtoupper($family->getValue('_STAT'));
+        $otherTags = array_diff(array_map(static fn (GedcomNode $node): string => $node->tag, $family->children), ['HUSB', 'WIFE', 'CHIL', '_STAT', ...self::IGNORED]);
+        if ($status === 'UNKNOWN' && $family->first('CHIL') !== null && $otherTags === []) {
+            // This is how the export writes parents without a marriage record.
+            $this->take($family, '_STAT');
+            return;
+        }
+
         $marriage = $this->plan->marriages[] = new RecordDraft();
         $marriage->refer('self', 'person', $couple['father']);
         $marriage->refer('spouse', 'person', $couple['mother']);
         $wedding = $family->first('MARR');
         $divorce = $family->first('DIV');
         $marriage->fields['married'] = $wedding !== null || $divorce !== null ? 1 : 0;
-        $marriage->fields['divorced'] = $divorce !== null ? 1 : 0;
+        if ($wedding === null && $status === 'NOT MARRIED') {
+            $marriage->fields['married'] = 0;
+            $this->take($family, '_STAT');
+        }
+        foreach (['father' => 'self', 'mother' => 'spouse'] as $role => $field) {
+            foreach ($this->document->find($couple[$role], 'INDI')?->all('FAMS') ?? [] as $link) {
+                if ($link->pointer === $family->id && (int)$link->getValue('_SORT') > 0) {
+                    $marriage->positions[$field] = (int)$this->take($link, '_SORT');
+                }
+            }
+        }
+        $state = strtolower($family->getValue('_MSTAT'));
+        $marriage->fields['divorced'] = $divorce !== null || $state === 'divorced' ? 1 : 0;
+        if ($state === 'divorced' || ($wedding !== null && in_array($state, ['current', 'married', 'deceased', 'widowed'], true))) {
+            // "My Family Tree" repeats what the wedding and the dates of death tell.
+            $this->take($family, '_MSTAT');
+        }
         if ($wedding === null) {
             // This is how the export writes couples who are not married.
             foreach ($family->all('EVEN') as $event) {

@@ -9,7 +9,7 @@ namespace KBM\GyGedcom\Export;
  */
 final class Family
 {
-    /** @var array<int, array{kind:string, note:string}> Kind is "birth", "foster" or "adopted", by uid of the child */
+    /** @var array<int, array{kind:string, note:string, comments?:array<int, string>}> Kind is "birth", "foster" or "adopted", by uid of the child. The comments (by uid of the parent) are only set if kind and note do not tell them. */
     public array $children = [];
 
     /**

@@ -92,6 +92,9 @@ final class MergePlanner
                     'source' => $additions->sources[$key] = $plan->sources[$key],
                     default => $additions->names[$table][$key] = true,
                 };
+                if (isset($plan->nameDetails[$table][$key])) {
+                    $additions->nameDetails[$table][$key] = $plan->nameDetails[$table][$key];
+                }
             }
         }
     }

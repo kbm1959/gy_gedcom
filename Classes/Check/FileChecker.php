@@ -8,6 +8,7 @@ use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\ImportPlanBuilder;
 
 /**
  * Finds problems in a GEDCOM file and describes what the import would do
@@ -21,7 +22,7 @@ final class FileChecker
     /** Messages about data that would get lost or be wrong, all others are only hints */
     private const ERRORS = ['damagedCharacters', 'duplicateId', 'missingRecord', 'ancestorLoop', 'missingFile', 'damagedFile', 'fileType', 'tooManyFiles'];
 
-    private const RECORDS = ['HEAD', 'SUBM', 'SUBN', 'INDI', 'FAM', 'SOUR', 'REPO', 'NOTE', 'OBJE'];
+    private const RECORDS = ['HEAD', 'SUBM', 'SUBN', 'INDI', 'FAM', 'SOUR', 'REPO', 'NOTE', 'OBJE', '_TERM'];
 
     /** Tags that refer to a record, and the type of this record */
     private const REFERENCES = [
@@ -42,7 +43,7 @@ final class FileChecker
             $this->addMessage(new Message('unknownVersion', 0, $document->getVersion() ?: '?'));
         }
         foreach ($document->records as $record) {
-            if (!in_array($record->tag, self::RECORDS, true)) {
+            if (!in_array($record->tag, self::RECORDS, true) && !ImportPlanBuilder::isOwnPlace($record)) {
                 $this->addMessage(new Message('unknownRecord', $record->line, $record->tag));
                 continue;
             }

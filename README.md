@@ -37,17 +37,29 @@ How the data is written:
 |---|---|
 | Baptism | `CHR` |
 | Nickname | `NICK` below the name at birth |
+| Title, name addition | `NPFX`, `NSFX`, several of them separated by commas |
+| Title of nobility (check box in the title record) | `TITL` at the person, not part of the name |
+| Name, title or name addition that contains the separator ("Anna Maria" as one given name) | additionally every part as `_GIVN`, `_NPFX` or `_NSFX` |
+| Long form, short form and comment of names, titles, name additions, denominations and professions | records `_TERM` with `TYPE`, `NAME`, `_LONG`, `_SHORT` and `NOTE`, only if there is something to tell |
 | "between" or "timespan" without a second date | `ABT` or `FROM` |
+| Date that `DATE` can not express exactly, for example without a year | additionally `_DATE` with precision, first and second date |
+| Gender "diverse" | `SEX X` in version 5.5.5, `SEX U` with `_SEX X` in version 5.5.1 |
 | Marriage name | second `NAME` with `TYPE married`; `_FAMILY` names the family if there are several marriages |
-| Couple that is not married | `FAM` without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
-| Further relation "Pflegevater", "Pflegemutter", "Adoptivvater", "Adoptivmutter" | `FAMC` with `PEDI foster` or `adopted` |
+| Order of the partners, if it is not the order of the weddings | `_SORT` below `FAMS` |
+| Parents without a marriage record | `FAM` with `_STAT UNKNOWN` |
+| Couple that is not married | `FAM` with `_STAT NOT MARRIED` and without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
+| Further relation "Pflegevater", "Pflegemutter", "Adoptivvater", "Adoptivmutter" | `FAMC` with `PEDI foster` or `adopted`; `ASSO` if the child already belongs to this family. `_PARENT` contains the original comment of each parent if it differs from the standard. |
 | Other further relations | `ASSO` |
 | Life location, address | `RESI` with `PLAC` and `ADDR`; "Address in use" as `TYPE current address` |
-| Place | `PLAC` as "City, Region, Country" |
+| Place | `PLAC` as "City, Region, Country" and a link to a `_LOC` record |
+| All fields of a place | one `_LOC` record per place with `_CITY`, `_REGION`, `_COUNTRY`, `_POST`, `MAP`, `NOTE` and `_LINK`. The records of the region and the country are linked as in the GEDCOM-L addendum. |
 | Region and country of a place | additionally `_REGION` and `_COUNTRY` below `PLAC`, with the local names of `static_info_tables`; `STAE` and `CTRY` in an address |
 | Zip code of a place | `_POST` below `PLAC`, in version 5.5.5 `_ZIP` |
 | Photos and other files | `OBJE` records with `FILE`, `TITL` and `NOTE` (description), `_ALT` (alternative text) and `_TAKEN` (date) |
-| Specific source (text) | `SOUR` record with the text as title |
+| Specific source (text) | `SOUR` record with the text as title and `_USE text`, so the import does not create a source |
+| Link of a source | `_LINK`, and for other programs also the last line of `NOTE` |
+| Phone, mobile | `PHON`, with `_TYPE phone` or `mobile` |
+| "Address in use" without an address | `_INUSE Y` |
 | Uid of a person | `REFN` with `TYPE GY_GEDCOM`, for example `GY8402be01-10`. The first part stands for the family tree and tells nothing about it. It only serves to recognize the person when the file comes back. |
 
 ### Photos
@@ -60,8 +72,7 @@ How the data is written:
 - Below the link from a person to a file, `_USE` stands for the fields "media" and "poster", `_CROP` for a part of the photo,
   `_TITLE`, `_CAPTION` and `_ALT` for texts that are only valid for this person.
 
-Not exported: hidden records, sources and places that nobody uses, comments of names,
-professions and denominations.
+Not exported: hidden records, sources, places and names that nobody uses.
 
 ## Import
 
@@ -78,6 +89,11 @@ The import saves the complete file or nothing.
 - Data without a field goes to the comment of the person or marriage, for example `Emigration: 1880, New York (GEDCOM: EMIG)`.
 - Files of this extension contain region and country separately, so both are restored exactly. In other files, they are
   recognized by their names at the end of the place.
+- States of the USA and Canada are also recognized by their code ("Dallas, TX", "Hyannis Port, Mass."), if the file clearly contains
+  other places in these countries. Codes like "CA" or "DE" could also mean Canada or Germany.
+- Regions of the USA, Canada, Germany, Austria and Switzerland are recognized without the name of the country.
+- "England", "Scotland", "Wales" and "Northern Ireland" become the country United Kingdom, the name is kept in the comment of the place.
+- Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
 - Names, places and sources that already exist in the data folder are used again.
 - The uploaded file is kept in `var/gy_gedcom` until it is imported, at most one day.
@@ -97,9 +113,9 @@ programs work, too: photos are found by their path or, if it belongs to another 
 - Users who are no administrators also need the right to edit `sys_file_reference` and `sys_file_metadata`, and a file mount with
   the rights to write files and folders.
 
-Small differences after an export and a new import: mobile numbers are recognized by their beginning (015, 016, 017),
-a precision without a date and "Address in use" without an address get lost, and so do the coordinates of a place that
-is only used in an address.
+Small differences after an export and a new import: a precision without a date gets lost, titles of nobility come after the other
+titles, and spaces at the end of a line are removed. If two names have the same text, they become one. If another program changes a
+place, a date or a name, the changed standard line counts, not the additional fields of this extension.
 
 Rights: administrators can always use the module. Other users need the module "GEDCOM", the right to edit the tables and
 fields that the file fills, and the right to edit the content of the folder.

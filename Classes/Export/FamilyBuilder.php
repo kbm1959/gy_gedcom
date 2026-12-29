@@ -14,6 +14,12 @@ final class FamilyBuilder
     /** Comments of further relations that describe a parent */
     private const PARENT_COMMENT = '/^\s*(?:(pflege|foster)|(?:adoptiv|adoptive))[\s-]*(?:(vater|father)|mutter|mother)\b[\s:,.;-]*(.*)$/isu';
 
+    /** Comments of further relations the import writes for foster and adoptive parents */
+    public const PARENTS = [
+        'foster' => ['father' => 'Pflegevater', 'mother' => 'Pflegemutter'],
+        'adopted' => ['father' => 'Adoptivvater', 'mother' => 'Adoptivmutter'],
+    ];
+
     /** @var array<string, Family> */
     private array $families = [];
     /** @var array<string, list<string>> Identifiers of the families by parents */
@@ -44,7 +50,10 @@ final class FamilyBuilder
             }
         }
 
-        return ['families' => $this->families, 'otherRelations' => $this->addFosterParents($tree)];
+        // This adds families, so it has to happen first.
+        $otherRelations = $this->addFosterParents($tree);
+
+        return ['families' => $this->families, 'otherRelations' => $otherRelations];
     }
 
     /**
@@ -86,22 +95,48 @@ final class FamilyBuilder
             }
             $kind = $matches[1] !== '' ? 'foster' : 'adopted';
             $role = $matches[2] !== '' ? 'father' : 'mother';
-            $parents[FamilyTree::getUid($relation['rself'])][$kind][$role][] = [FamilyTree::getUid($relation['relation']), trim($matches[3])];
+            $parents[FamilyTree::getUid($relation['rself'])][$kind][$role][] = [FamilyTree::getUid($relation['relation']), trim($matches[3]), $uid];
         }
         foreach ($parents as $child => $kinds) {
             foreach ($kinds as $kind => $roles) {
                 $fathers = $roles['father'] ?? [];
                 $mothers = $roles['mother'] ?? [];
                 for ($index = 0; $index < max(count($fathers), count($mothers)); $index++) {
-                    [$father, $fatherNote] = $fathers[$index] ?? [0, ''];
-                    [$mother, $motherNote] = $mothers[$index] ?? [0, ''];
-                    // A child can be connected with a family only once.
-                    $this->findFamily($father, $mother)->children[$child] ??= ['kind' => $kind, 'note' => trim($fatherNote . "\n" . $motherNote)];
+                    [$father, $fatherNote, $fatherRelation] = $fathers[$index] ?? [0, '', 0];
+                    [$mother, $motherNote, $motherRelation] = $mothers[$index] ?? [0, '', 0];
+                    $family = $this->findFamily($father, $mother);
+                    if (isset($family->children[$child])) {
+                        // A child can be connected with a family only once.
+                        $others += array_intersect_key($tree->relations, [$fatherRelation => true, $motherRelation => true]);
+                    } else {
+                        $note = trim($fatherNote . "\n" . $motherNote);
+                        $family->children[$child] = ['kind' => $kind, 'note' => $note, 'comments' => $this->findComments($tree, $kind, $note, [$father => $fatherRelation, $mother => $motherRelation])];
+                    }
                 }
             }
         }
 
         return $others;
+    }
+
+    /**
+     * Returns the comments the import would not restore from the kind of the family and the note.
+     *
+     * @param array<int, int> $relations Uids of the relations by uid of the parent
+     * @return array<int, string> By uid of the parent
+     */
+    private function findComments(FamilyTree $tree, string $kind, string $note, array $relations): array
+    {
+        $comments = [];
+        foreach (array_filter($relations) as $parent => $relation) {
+            $role = ['m' => 'father', 'f' => 'mother'][$tree->people[$parent]['gender']] ?? '';
+            $comment = trim((string)$tree->relations[$relation]['r_comment']);
+            if ($role === '' || $comment !== trim(self::PARENTS[$kind][$role] . ' ' . $note)) {
+                $comments[$parent] = $comment;
+            }
+        }
+
+        return $comments;
     }
 
     private function findFamily(int $father, int $mother): Family

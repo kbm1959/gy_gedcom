@@ -15,6 +15,9 @@ final class RecordDraft
     /** @var array<string, array{table:string, keys:list<string>}> References to other drafts by database field */
     public array $references = [];
 
+    /** @var array<string, int> Position in the list of partners by field of the person, if the file contains it */
+    public array $positions = [];
+
     public function refer(string $field, string $table, string $key): void
     {
         $this->references[$field] ??= ['table' => $table, 'keys' => []];
