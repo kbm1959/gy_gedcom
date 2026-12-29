@@ -38,13 +38,14 @@ final class FamilyTreeLoader
     public function __construct(
         private readonly ConnectionPool $connectionPool,
         private readonly PhotoLoader $photoLoader,
-        private readonly EventTypeLoader $eventTypeLoader
+        private readonly EventTypeLoader $eventTypeLoader,
+        private readonly NameTypeLoader $nameTypeLoader
     ) {
     }
 
     /**
      * @param non-empty-list<int> $folders
-     * @param bool $withHidden Whether hidden people, marriages, relations, events and photos are included
+     * @param bool $withHidden Whether hidden people, marriages, relations, events, further names and photos are included
      */
     public function load(array $folders, bool $withHidden = false): FamilyTree
     {
@@ -66,7 +67,9 @@ final class FamilyTreeLoader
             $files,
             $names,
             $this->loadEvents($people, $marriages, $withHidden),
-            $this->eventTypeLoader->load($folders[0])
+            $this->eventTypeLoader->load($folders[0]),
+            $this->loadFurtherNames($people, $withHidden),
+            $this->nameTypeLoader->load($folders[0])
         );
     }
 
@@ -131,21 +134,8 @@ final class FamilyTreeLoader
      */
     private function loadEvents(array $people, array $marriages, bool $withHidden): array
     {
-        $queryBuilder = $this->createQueryBuilder('event', $withHidden);
-        $queryBuilder
-            ->select('*')
-            ->from(self::PREFIX . 'event')
-            ->where($queryBuilder->expr()->in('sys_language_uid', [0, -1]))
-            ->orderBy('sorting')
-            ->addOrderBy('uid');
-        try {
-            $rows = $this->fetch($queryBuilder);
-        } catch (TableNotFoundException) {
-            // The database was not updated yet, so there are no events.
-            return [];
-        }
         $events = [];
-        foreach ($rows as $row) {
+        foreach ($this->loadSorted('event', $withHidden) as $row) {
             foreach ([EventTypes::PERSON => [(int)$row['person'], $people], EventTypes::COUPLE => [(int)$row['marriage'], $marriages]] as $kind => [$owner, $owners]) {
                 if (isset($owners[$owner])) {
                     $events[$kind][$owner][] = $row;
@@ -154,6 +144,44 @@ final class FamilyTreeLoader
         }
 
         return $events;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $people
+     * @return array<int, list<array<string, mixed>>>
+     */
+    private function loadFurtherNames(array $people, bool $withHidden): array
+    {
+        $names = [];
+        foreach ($this->loadSorted('furthername', $withHidden) as $row) {
+            if (isset($people[(int)$row['person']])) {
+                $names[(int)$row['person']][] = $row;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Loads records that belong to a person or marriage in the order of the backend form.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadSorted(string $table, bool $withHidden): array
+    {
+        $queryBuilder = $this->createQueryBuilder($table, $withHidden);
+        $queryBuilder
+            ->select('*')
+            ->from(self::PREFIX . $table)
+            ->where($queryBuilder->expr()->in('sys_language_uid', [0, -1]))
+            ->orderBy('sorting')
+            ->addOrderBy('uid');
+        try {
+            return $this->fetch($queryBuilder);
+        } catch (TableNotFoundException) {
+            // The database was not updated yet, so there are no such records.
+            return [];
+        }
     }
 
     /**

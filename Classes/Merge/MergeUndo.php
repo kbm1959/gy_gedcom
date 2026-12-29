@@ -82,8 +82,12 @@ final class MergeUndo
                 }
             }
             foreach ($update['counters'] as $field => $count) {
-                // Events may have been deleted since the merge.
-                $columns[$field] = $field === 'events' ? $this->countEvents($update['table'], $update['uid']) : max(0, (int)$row[$field] - $count);
+                // Events and further names may have been deleted since the merge.
+                $columns[$field] = match ($field) {
+                    'events' => $this->count('event', $update['table'], $update['uid']),
+                    'further_names' => $this->count('furthername', $update['table'], $update['uid']),
+                    default => max(0, (int)$row[$field] - $count),
+                };
             }
             // Merges of older versions have no photos.
             foreach (array_count_values($this->deletePhotos($update['photos'] ?? [])) as $field => $count) {
@@ -100,9 +104,12 @@ final class MergeUndo
         }
     }
 
-    private function countEvents(string $table, int $uid): int
+    /**
+     * @param string $owner "person" or "marriage"
+     */
+    private function count(string $table, string $owner, int $uid): int
     {
-        return $this->getConnection()->count('uid', self::PREFIX . 'event', [$table => $uid, 'deleted' => 0]);
+        return $this->getConnection()->count('uid', self::PREFIX . $table, [$owner => $uid, 'deleted' => 0]);
     }
 
     /**

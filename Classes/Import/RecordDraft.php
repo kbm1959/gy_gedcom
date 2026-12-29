@@ -21,6 +21,9 @@ final class RecordDraft
     /** @var list<RecordDraft> Events of the person or marriage in their order */
     public array $events = [];
 
+    /** @var list<RecordDraft> Further names of the person in their order */
+    public array $furtherNames = [];
+
     public function refer(string $field, string $table, string $key): void
     {
         $this->references[$field] ??= ['table' => $table, 'keys' => []];

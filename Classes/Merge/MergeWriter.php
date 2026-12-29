@@ -32,6 +32,7 @@ final class MergeWriter
     /** Fields with several records */
     private const LISTS = [
         'life_location', 'profession', 'birth_source', 'baptism_source', 'death_source', 'burial_source', 'marriage_source', 'divorce_source', 'event_source',
+        'name_source',
     ];
     /** Fields that get the name of the file above the new text */
     private const COMMENTS = ['comment', 'm_comment'];
@@ -64,16 +65,20 @@ final class MergeWriter
             $photos[$plan->knownPeople[$id]] = array_values(array_filter($photosOfPerson, static fn (array $photo): bool => isset($files[$photo['media']])));
         }
         $photos = array_filter($photos);
-        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => []];
+        $rows = ['person' => $tree->people, 'marriage' => $tree->marriages, 'event' => [], 'furthername' => []];
         foreach ($tree->events as $eventsByOwner) {
             foreach ($eventsByOwner as $events) {
                 $rows['event'] += array_column($events, null, 'uid');
             }
         }
+        foreach ($tree->furtherNames as $names) {
+            $rows['furthername'] += array_column($names, null, 'uid');
+        }
         $changes = [
             'person' => array_fill_keys(array_keys(($counters['person'] ?? []) + $photos), []),
             'marriage' => array_fill_keys(array_keys($counters['marriage'] ?? []), []),
             'event' => [],
+            'furthername' => [],
         ];
         foreach ($plan->updates as $change) {
             $changes[$change->table][$change->uid][] = $change;
@@ -83,7 +88,7 @@ final class MergeWriter
         foreach ($changes as $table => $changesByUid) {
             foreach ($changesByUid as $uid => $changesOfRecord) {
                 $row = $rows[$table][$uid];
-                if ($table === 'event') {
+                if (in_array($table, ['event', 'furthername'], true)) {
                     $row['label_name'] = $this->getOwnerName($tree, $row);
                 }
                 $isPerson = $table === 'person';
@@ -121,7 +126,7 @@ final class MergeWriter
     }
 
     /**
-     * @return array<string, array<int, array<string, int>>> Number of new marriages, relations and events by table, uid and field
+     * @return array<string, array<int, array<string, int>>> Number of new marriages, relations, events and further names by table, uid and field
      */
     private function countNewRecords(MergePlan $plan): array
     {
@@ -140,17 +145,21 @@ final class MergeWriter
             $counters[$table][$uid]['events'] = ($counters[$table][$uid]['events'] ?? 0) + 1;
         }
 
+        foreach ($plan->additions->furtherNames as ['uid' => $uid]) {
+            $counters['person'][$uid]['further_names'] = ($counters['person'][$uid]['further_names'] ?? 0) + 1;
+        }
+
         return $counters;
     }
 
     /**
-     * Returns the person an event belongs to, for messages.
+     * Returns the person an event or a further name belongs to, for messages.
      *
-     * @param array<string, mixed> $event
+     * @param array<string, mixed> $record
      */
-    private function getOwnerName(FamilyTree $tree, array $event): string
+    private function getOwnerName(FamilyTree $tree, array $record): string
     {
-        $person = (int)$event['person'] ?: FamilyTree::getUid($tree->marriages[(int)$event['marriage']]['self'] ?? 0);
+        $person = (int)$record['person'] ?: FamilyTree::getUid($tree->marriages[(int)($record['marriage'] ?? 0)]['self'] ?? 0);
 
         return (string)($tree->people[$person]['label_name'] ?? '');
     }

@@ -34,9 +34,9 @@ final class FileCheckerTest extends TestCase
             2 FILE a.jpg
             GED);
 
-        self::assertSame(['people' => 1, 'families' => 0, 'events' => 1, 'places' => 2, 'sources' => 0, 'notes' => 0, 'media' => 1], $result->counts);
+        self::assertSame(['people' => 1, 'families' => 0, 'furtherNames' => 1, 'events' => 1, 'places' => 2, 'sources' => 0, 'notes' => 0, 'media' => 1], $result->counts);
         self::assertSame(
-            [['INDI.EMIG.AGE', false, '20'], ['INDI.NAME', true, 'Anna /Eisen/']],
+            [['INDI.EMIG.AGE', false, '20']],
             array_map(static fn (array $entry): array => [$entry['path'], $entry['isRepeated'], $entry['example']], $result->withoutField)
         );
         self::assertSame([], $result->messages);

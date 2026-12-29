@@ -10,6 +10,7 @@ use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
+use KBM\GyGedcom\Tree\NameTypes;
 
 /**
  * Finds what the file knows about people who are already in the family tree
@@ -102,8 +103,13 @@ final class RecordComparer
         $this->comparePlace($id, 'city', $draft, $person);
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
         $this->compareText($id, 'denomination', $draft->getKey('denomination'), $this->tree->getName('denomination', $person['denomination']));
+        $furtherNames = array_map(fn (array $row): string => $this->nameComparer->normalize($this->joinName($row)), $this->tree->furtherNames[$uid] ?? []);
         foreach (self::TEXTS as $field) {
-            $this->compareText($id, $field, (string)($draft->fields[$field] ?? ''), (string)$person[$field]);
+            $text = (string)($draft->fields[$field] ?? '');
+            // The import uses short names as nickname, but the family tree may have them as further name.
+            if ($field !== 'nickname' || !in_array($this->nameComparer->normalize($text), $furtherNames, true)) {
+                $this->compareText($id, $field, $text, (string)$person[$field]);
+            }
         }
         foreach (['phone', 'mobile'] as $field) {
             $number = (string)($draft->fields[$field] ?? '');
@@ -119,6 +125,7 @@ final class RecordComparer
             $this->compareParent($id, $role, $draft->getKey($role), FamilyTree::getUid($person[$role]));
         }
         $this->compareEvents($id, 'person', $draft, $uid);
+        $this->compareFurtherNames($id, $draft, $uid);
     }
 
     /**
@@ -196,7 +203,8 @@ final class RecordComparer
     }
 
     /**
-     * Compares the events that have no fields of their own. Call this last, because it changes the compared record.
+     * Compares the events that have no fields of their own. Call this after the fields of the person, because it changes the
+     * compared record.
      *
      * @param 'person'|'marriage' $table Record the events belong to
      */
@@ -238,6 +246,61 @@ final class RecordComparer
             }
             $this->compareLines($id, 'comment', (string)($event->fields['comment'] ?? ''), (string)$row['comment'], $detail);
         }
+    }
+
+    /**
+     * Names are the same if their text is the same, for example "Johann Muster". Their type may differ, because many programs
+     * do not know the types. Call this after the fields of the person, because it changes the compared record.
+     */
+    private function compareFurtherNames(int|string $id, RecordDraft $draft, int $uid): void
+    {
+        $rows = [];
+        foreach ($this->tree->furtherNames[$uid] ?? [] as $row) {
+            $rows[$this->nameComparer->normalize($this->joinName($row))] ??= $row;
+        }
+        $known = [$this->nameComparer->normalize($this->getTreeName($uid)), $this->nameComparer->normalize((string)$this->tree->people[$uid]['nickname'])];
+        foreach ($draft->furtherNames as $index => $name) {
+            $text = $this->nameComparer->normalize($this->joinName($name->fields));
+            $row = $rows[$text] ?? null;
+            if ($row === null) {
+                if (!in_array($text, $known, true)) {
+                    $known[] = $text;
+                    $this->changes[$id][] = new Change('w' . $index, 'newName', ChangeKind::Addition, '', $this->describeName($name->fields), uid: $uid, draft: $name);
+                }
+                continue;
+            }
+            $this->table = 'furthername';
+            $this->uid = (int)$row['uid'];
+            $this->draft = $name;
+            $detail = $this->describeName($row);
+            $types = $this->tree->nameTypes;
+            if (in_array($row['name_type'], ['', NameTypes::OTHER], true) && $name->fields['name_type'] !== NameTypes::OTHER) {
+                $this->addChange($id, 'name_type', ChangeKind::MoreExact, $types->getLabel(NameTypes::OTHER), $types->getLabel((string)$name->fields['name_type']), $detail);
+            }
+            $titles = [];
+            foreach ($name->references['name_source']['keys'] ?? [] as $key) {
+                $titles[$key] = (string)$this->plan->sources[$key]->fields['source'];
+            }
+            $treeTitles = array_map(fn (int $source): string => (string)($this->tree->sources[$source]['source'] ?? ''), FamilyTree::getUids($row['name_source']));
+            $this->compareItems($id, 'name_source', $titles, $treeTitles, $detail);
+            $this->compareLines($id, 'comment', (string)($name->fields['comment'] ?? ''), (string)$row['comment'], $detail);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function joinName(array $fields): string
+    {
+        return trim(trim((string)$fields['given_names']) . ' ' . trim((string)$fields['surname']));
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function describeName(array $fields): string
+    {
+        return $this->tree->nameTypes->getLabel((string)$fields['name_type'] ?: NameTypes::OTHER) . ': ' . $this->joinName($fields);
     }
 
     /**
@@ -482,7 +545,7 @@ final class RecordComparer
      */
     private function addChange(int|string $id, string $field, ChangeKind $kind, string $treeValue, string $fileValue, string $detail = '', array $items = [], string $text = ''): void
     {
-        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-'][$this->table] ?? '') . $field;
+        $key = (['marriage' => 'm' . $this->uid . '-', 'event' => 'e' . $this->uid . '-', 'furthername' => 'f' . $this->uid . '-'][$this->table] ?? '') . $field;
         $this->changes[$id][] = new Change($key, $field, $kind, $treeValue, $fileValue, $detail, $this->table, $this->uid, $this->draft, $items, $text);
     }
 }

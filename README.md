@@ -28,8 +28,8 @@ missing. Nothing is changed in the family tree.
   values and the folder belongs to none of them, the highest value). It can be changed for a single export. If the year of birth is unknown, it is estimated from relatives.
   If this is not possible, the person counts as living.
 - Phone numbers, email addresses and addresses of living people are only exported if this is selected.
-- Users need read access to the folder and to the tables of `genealogy` for people, marriages, further relations, events, places
-  and sources.
+- Users need read access to the folder and to the tables of `genealogy` for people, marriages, further relations, events, further
+  names, places and sources.
 
 How the data is written:
 
@@ -46,6 +46,7 @@ How the data is written:
 | Deceased, year unknown | `DEAT Y` |
 | Gender "diverse" | `SEX X` in version 5.5.5, `SEX U` with `_SEX X` in version 5.5.1 |
 | Marriage name | second `NAME` with `TYPE married`; `_FAMILY` names the family if there are several marriages |
+| Further names | `NAME` with `TYPE` (the value of the type in `tx_genealogy.nameTypes`, see the README of `genealogy`), `GIVN`, `SURN`, `SOUR` and `NOTE`; `_TYPE` contains the key of the type. Source and comment are left out for living people, if only their name is exported. |
 | Order of the partners, if it is not the order of the weddings | `_SORT` below `FAMS` |
 | Parents without a marriage record | `FAM` with `_STAT UNKNOWN` |
 | Couple that is not married | `FAM` with `_STAT NOT MARRIED` and without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
@@ -85,8 +86,8 @@ Not exported: hidden records, sources, places and names that nobody uses.
 2. Select the destination and start the import. Administrators can create a new family tree; the import then creates a
    folder for the people and the folder "Data" below it. Everybody else needs an existing folder without people.
 
-The import saves the complete file or nothing. After an update of `genealogy`, run "Analyze Database Structure" first: without the table for
-events, files with events can not be imported and no import can be undone.
+The import saves the complete file or nothing. After an update of `genealogy`, run "Analyze Database Structure" first: without the tables for
+events and further names, files with such data can not be imported and no import can be undone.
 
 - Versions 5.5, 5.5.1 and 5.5.5, up to 10 MB (about 28,000 people)
 - Character sets UTF-8, UTF-16, ANSEL, ANSI (Windows), DOS and Macintosh. If the file names a wrong character set, the
@@ -107,6 +108,9 @@ events, files with events can not be imported and no import can be undone.
   beginning of the year; then the first year is used.
 - "DIV N" and "MARR N" mean that the couple is not divorced or not married.
 - A cremation is an event. Only if there is no type with the tag `CREM`, it fills the fields of a missing burial.
+- Empty names are ignored. A further name of the type "aka" like "Betty" becomes the nickname if there is none yet.
+- All other names of a person become further names. The type is found by `TYPE`. If it is unknown, the name gets the type "Other" and the
+  comment keeps the type of the file. Names after a marriage still belong to the marriage.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
 - Names, places and sources that already exist in the data folder are used again.
@@ -181,6 +185,11 @@ The points are at the beginning of `PersonMatcher`, the variants of given names 
 An event is recognized if its type is the same, if date, place or text agrees, and if nothing contradicts. Then only missing and more
 exact values are listed. Other events are new and ticked. If the family tree has a similar event, for example an emigration one year
 earlier, the event of the file is only added if you tick it.
+
+### Further names
+
+A further name is recognized if given names and surname are the same. Then only a missing source, a new comment and a more exact type are
+listed. Other further names are new and ticked. Further surnames also help to recognize people.
 
 ### Photos
 

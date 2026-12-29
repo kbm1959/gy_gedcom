@@ -97,6 +97,31 @@ final class RecordComparerTest extends TestCase
         self::assertSame(['event moreExact: 1869 > 3 MAY 1869', 'newEvent addition:  > Separation, 1880'], $changes['otherChanges']);
     }
 
+    /**
+     * The person has the further names "Anna Hof" (other name, source "Book", comment "Known line.") and "Annchen".
+     *
+     * @param list<string> $expected
+     */
+    #[DataProvider('furtherNames')]
+    public function testFurtherNames(string $lines, array $expected): void
+    {
+        self::assertSame($expected, $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n" . $lines)['changes']);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function furtherNames(): iterable
+    {
+        yield 'same' => ["1 NAME ANNA /HOF/\n2 TYPE Something else\n2 SOUR Book", ['comment addition:  > Name, TYPE: Something else (GEDCOM: NAME.TYPE)']];
+        yield 'more details' => ["1 NAME Anna /Hof/\n2 TYPE estate\n2 SOUR List\n2 NOTE new line", [
+            'name_type moreExact: Other name > Hofname', 'name_source addition: Book > List', 'comment addition:  > new line',
+        ]];
+        yield 'new names' => ["1 NAME Anna /Test/\n2 TYPE aka\n1 NAME anna /test/", ['newName addition:  > Auch bekannt als: Anna Test']];
+        yield 'nickname is a further name' => ["1 NAME Annchen\n2 TYPE aka", []];
+        yield 'main name' => ["1 NAME anna /Eisen/", []];
+    }
+
     public function testDeceasedIsOnlyAddedWithoutYear(): void
     {
         // The year of death of the person is already known.
@@ -154,14 +179,19 @@ final class RecordComparerTest extends TestCase
             [9 => ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
             [],
             [5 => ['uid' => 5, 'city' => 'Wadern', 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
-            [],
+            [6 => ['uid' => 6, 'source' => 'Book']],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
             ['first_name' => [1 => [1], 2 => [2]]],
             events: [
                 EventTypes::PERSON => [1 => [['uid' => 20, 'event_type' => 'emigration', 'event_text' => 'By ship', 'event_year' => 1880, 'comment' => 'Known line.'] + $event]],
                 EventTypes::COUPLE => [9 => [['uid' => 21, 'event_type' => 'engagement', 'event_text' => '', 'event_year' => 1869, 'comment' => ''] + $event]],
             ],
-            eventTypes: TestEnvironment::eventTypes()
+            eventTypes: TestEnvironment::eventTypes(),
+            furtherNames: [1 => [
+                ['uid' => 30, 'name_type' => 'other', 'given_names' => 'Anna', 'surname' => 'Hof', 'name_source' => '6', 'comment' => 'Known line.'],
+                ['uid' => 31, 'name_type' => 'aka', 'given_names' => 'Annchen', 'surname' => '', 'name_source' => '', 'comment' => ''],
+            ]],
+            nameTypes: TestEnvironment::nameTypes()
         );
         $certain = array_map(static fn (int $uid): PersonMatch => new PersonMatch('A', $uid, 20.0, [], []), ['A' => 1] + $matches);
         $comparer = new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()), new EventMatcher(new NameComparer(), new PersonDescriber(new DateFormatter())));

@@ -16,6 +16,7 @@ use KBM\GyGedcom\Import\CountryList;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportPlanBuilder;
 use KBM\GyGedcom\Tree\EventTypes;
+use KBM\GyGedcom\Tree\NameTypes;
 
 /**
  * Creates the objects needed by several tests
@@ -56,6 +57,20 @@ final class TestEnvironment
         ]);
     }
 
+    /**
+     * Some of the types every family tree has, and types a user added
+     */
+    public static function nameTypes(): NameTypes
+    {
+        return new NameTypes(array_map(
+            static fn (array $type): array => ['label' => $type[0], 'gedcom' => $type[1], 'isDisabled' => $type[2] ?? false],
+            [
+                'old_alias' => ['Old alias', 'aka', true], 'aka' => ['Auch bekannt als', 'aka'], 'immigration' => ['Name after immigration', 'immigrant'],
+                'house_name' => ['Hofname', 'estate'], 'pen_name' => ['Pen name', ''], 'other' => ['Other name', ''],
+            ]
+        ));
+    }
+
     public static function plan(GedcomDocument $document, ?EventTypes $eventTypes = null): ImportPlan
     {
         $countries = new CountryList(
@@ -67,7 +82,7 @@ final class TestEnvironment
         );
         $labels = ['EMIG' => 'Emigration', 'BIRT' => 'Birth', 'SOUR' => 'Source', 'PAGE' => 'Page', 'NAME' => 'Name', 'NICK' => 'Nickname', 'DEAT' => 'Death', 'DATE' => 'Date'];
 
-        return (new ImportPlanBuilder(new DateParser(), new DateFormatter()))->build($document, $countries, static fn (string $tag): string => $labels[$tag] ?? '', $eventTypes ?? self::eventTypes());
+        return (new ImportPlanBuilder(new DateParser(), new DateFormatter()))->build($document, $countries, static fn (string $tag): string => $labels[$tag] ?? '', $eventTypes ?? self::eventTypes(), self::nameTypes());
     }
 
     public static function check(GedcomDocument $document): CheckResult

@@ -10,6 +10,7 @@ use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomParser;
 use KBM\GyGedcom\Tree\EventTypeLoader;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use KBM\GyGedcom\Tree\NameTypeLoader;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -30,6 +31,7 @@ final class ImportService
         private readonly GedcomParser $gedcomParser,
         private readonly CountryListLoader $countryListLoader,
         private readonly EventTypeLoader $eventTypeLoader,
+        private readonly NameTypeLoader $nameTypeLoader,
         private readonly ImportPlanBuilder $importPlanBuilder,
         private readonly PhotoMatcher $photoMatcher,
         private readonly PhotoStorage $photoStorage,
@@ -52,7 +54,8 @@ final class ImportService
             $document,
             $this->countryListLoader->load(),
             static fn (string $tag): string => (string)$GLOBALS['LANG']->sL(self::TAG_LABELS . $tag),
-            $this->eventTypeLoader->load($folder)
+            $this->eventTypeLoader->load($folder),
+            $this->nameTypeLoader->load($folder)
         );
         $getTypes = static fn (string $list): array => GeneralUtility::trimExplode(',', strtolower($list), true);
         $this->photoMatcher->match($plan, $file, $getTypes($GLOBALS['TYPO3_CONF_VARS']['GFX']['imagefile_ext']), $getTypes($GLOBALS['TYPO3_CONF_VARS']['SYS']['mediafile_ext']));

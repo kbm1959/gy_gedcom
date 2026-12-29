@@ -38,7 +38,7 @@ final class MergePlanner
             }
         }
 
-        $updates = $refused = $newEvents = [];
+        $updates = $refused = $newEvents = $newNames = [];
         foreach ($comparison->changes as $id => $changes) {
             foreach ($changes as $change) {
                 if ($change->field === 'partner') {
@@ -48,6 +48,10 @@ final class MergePlanner
                 } elseif (in_array($change->field, ['newEvent', 'similarEvent'], true)) {
                     if ($change->isTaken) {
                         $newEvents[] = $change;
+                    }
+                } elseif ($change->field === 'newName') {
+                    if ($change->isTaken) {
+                        $newNames[] = $change;
                     }
                 } elseif ($change->isTaken && $change->photo !== null) {
                     $additions->photos[$id][] = $change->photo;
@@ -65,6 +69,7 @@ final class MergePlanner
             $additions->relations[] = $plan->relations[$index];
         }
         $this->addEvents($additions, $tree, $newEvents);
+        $this->addFurtherNames($additions, $tree, $newNames);
         $this->addUsedRecords($plan, $additions, $updates);
         foreach ($additions->photos as $photos) {
             $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
@@ -90,6 +95,21 @@ final class MergePlanner
     }
 
     /**
+     * Adds further names to people of the family tree, after the names they already have.
+     *
+     * @param list<Change> $changes
+     */
+    private function addFurtherNames(ImportPlan $additions, FamilyTree $tree, array $changes): void
+    {
+        $sorting = [];
+        foreach ($changes as $change) {
+            $position = $sorting[$change->uid] ?? max([0, ...array_map(intval(...), array_column($tree->furtherNames[$change->uid] ?? [], 'sorting'))]);
+            $sorting[$change->uid] = ++$position;
+            $additions->furtherNames[] = ['uid' => $change->uid, 'sorting' => $position, 'draft' => $change->draft ?? throw new \LogicException('No name', 1798560005)];
+        }
+    }
+
+    /**
      * Adds names, places and sources, but only those that will be used.
      *
      * @param list<Change> $updates
@@ -97,8 +117,8 @@ final class MergePlanner
     private function addUsedRecords(ImportPlan $plan, ImportPlan $additions, array $updates): void
     {
         $references = [];
-        foreach ([...$additions->people, ...$additions->marriages, ...array_column($additions->events, 'draft')] as $draft) {
-            foreach ([$draft, ...$draft->events] as $record) {
+        foreach ([...$additions->people, ...$additions->marriages, ...array_column($additions->events, 'draft'), ...array_column($additions->furtherNames, 'draft')] as $draft) {
+            foreach ([$draft, ...$draft->events, ...$draft->furtherNames] as $record) {
                 array_push($references, ...array_values($record->references));
             }
         }

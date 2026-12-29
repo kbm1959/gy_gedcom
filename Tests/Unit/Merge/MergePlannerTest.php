@@ -66,6 +66,23 @@ final class MergePlannerTest extends TestCase
         self::assertSame(2, $plan->getCounts()['newEvents']);
     }
 
+    public function testFurtherNames(): void
+    {
+        $file = TestEnvironment::plan(TestEnvironment::parseRecords("0 @A@ INDI\n1 NAME Eva /Alt/\n1 NAME Eva /Eins/\n2 SOUR List\n1 NAME Eva /Zwei/\n2 SOUR Unused\n0 @N@ INDI\n1 NAME Eva /Neu/\n1 NAME Eva /Drei/\n2 SOUR Book"));
+        $changes = [];
+        foreach ($file->people['A']->furtherNames as $index => $name) {
+            $changes[] = $change = new Change('w' . $index, 'newName', ChangeKind::Addition, '', 'x', uid: 1, draft: $name);
+            $change->isTaken = $index === 0;
+        }
+        $plan = $this->plan($file, ['A' => 1], ['N'], [], ['A' => $changes]);
+
+        self::assertCount(1, $plan->additions->people['N']->furtherNames);
+        self::assertSame([[1, 5]], array_map(static fn (array $name): array => [$name['uid'], $name['sorting']], $plan->additions->furtherNames));
+        self::assertEqualsCanonicalizing(['List', 'Book'], array_column(array_column($plan->additions->sources, 'fields'), 'source'));
+        self::assertSame([], $plan->updates);
+        self::assertSame(1, $plan->getCounts()['newNames']);
+    }
+
     public function testChanges(): void
     {
         $file = $this->createFile();
@@ -113,7 +130,8 @@ final class MergePlannerTest extends TestCase
         $tree = new FamilyTree(
             [1 => ['uid' => 1, 'label_name' => 'Selmer, Peter', 'father' => '2', 'mother' => ''], 2 => ['uid' => 2, 'label_name' => 'Selmer, Karl', 'father' => '', 'mother' => '']],
             [5 => ['uid' => 5, 'self' => '8', 'spouse' => '1', 'sorting_self' => 7, 'sorting_spouse' => 3]],
-            events: [EventTypes::PERSON => [1 => [['uid' => 3, 'sorting' => 7]]]]
+            events: [EventTypes::PERSON => [1 => [['uid' => 3, 'sorting' => 7]]]],
+            furtherNames: [1 => [['uid' => 6, 'sorting' => 4]]]
         );
         $matches = [];
         foreach ($certain as $id => $uid) {

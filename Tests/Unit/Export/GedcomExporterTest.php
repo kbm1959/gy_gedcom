@@ -204,6 +204,72 @@ final class GedcomExporterTest extends TestCase
         }
     }
 
+    public function testFurtherNames(): void
+    {
+        $tree = $this->buildTreeWithNames();
+        $result = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete));
+
+        $this->assertLines("1 NAME Johann Peter /Muster/\n2 TYPE aka\n2 _TYPE aka\n2 GIVN Johann Peter\n2 SURN Muster\n2 SOUR @S7@\n2 NOTE one\n3 CONT two", $result->content);
+        $this->assertLines("1 NAME /Hof-Mühle/\n2 TYPE estate\n2 _TYPE house_name\n2 SURN Hof/Mühle\n1 NAME Hans\n2 TYPE aka\n2 _TYPE old_alias", $result->content);
+        self::assertSame(5, $result->counts['furtherNames']);
+    }
+
+    public function testFurtherNamesOfLivingPeopleHaveNoDetails(): void
+    {
+        $text = $this->export($this->buildTreeWithNames(), new ExportOptions())->content;
+
+        self::assertStringContainsString('Secret', $text);
+        self::assertStringNotContainsString('private', $text);
+    }
+
+    public function testFurtherNamesComeBack(): void
+    {
+        $tree = $this->buildTreeWithNames();
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            $person = $plan->people['I1'];
+            self::assertSame($this->exportAndRead($this->buildTree(), $version)->people['I1']->references['first_name'], $person->references['first_name']);
+            self::assertSame('Anni', $person->fields['nickname']);
+            self::assertCount(4, $person->furtherNames);
+            foreach ($tree->furtherNames[1] as $index => $row) {
+                $name = $person->furtherNames[$index];
+                foreach (['given_names', 'surname'] as $field) {
+                    self::assertSame($row[$field], $name->fields[$field]);
+                }
+                self::assertSame($row['name_type'], $name->fields['name_type']);
+                self::assertSame($row['name_source'] === '', $name->getKey('name_source') === '');
+            }
+            self::assertSame("one\ntwo", $person->furtherNames[0]->fields['comment']);
+        }
+    }
+
+    private function buildTreeWithNames(): FamilyTree
+    {
+        $tree = $this->buildTree();
+        $build = static fn (string $type, string $given, string $surname, string $source = '', string $comment = ''): array
+            => ['name_type' => $type, 'given_names' => $given, 'surname' => $surname, 'name_source' => $source, 'comment' => $comment];
+
+        return new FamilyTree(
+            $tree->people,
+            $tree->marriages,
+            $tree->relations,
+            $tree->locations,
+            $tree->sources,
+            $tree->names,
+            $tree->links,
+            furtherNames: [
+                1 => [
+                    $build('aka', 'Johann Peter', 'Muster', '7', "one\ntwo"),
+                    $build('house_name', '', 'Hof/Mühle'),
+                    $build('old_alias', 'Hans', ''),
+                    $build('pen_name', 'A. B.', 'von der C'),
+                ],
+                4 => [$build('aka', '', 'Secret', '', 'private')],
+            ],
+            nameTypes: TestEnvironment::nameTypes()
+        );
+    }
+
     private function buildTreeWithEvents(): FamilyTree
     {
         $tree = $this->buildTree();

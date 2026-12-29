@@ -59,6 +59,7 @@ final class FileChecker
             [
                 'people' => count($people),
                 'families' => count($document->getRecords('FAM')),
+                'furtherNames' => array_sum(array_map(static fn (RecordDraft $draft): int => count($draft->furtherNames), $plan->people)),
                 'events' => array_sum(array_map(static fn (RecordDraft $draft): int => count($draft->events), [...array_values($plan->people), ...$plan->marriages])),
                 'places' => count($plan->places),
                 'sources' => count($document->getRecords('SOUR')),

@@ -31,6 +31,8 @@ final class ImportPlan
     public array $relations = [];
     /** @var list<array{table:'person'|'marriage', uid:int, sorting:int, draft:RecordDraft}> New events of people and marriages that already exist, only used by a merge */
     public array $events = [];
+    /** @var list<array{uid:int, sorting:int, draft:RecordDraft}> New further names of people who already exist, only used by a merge */
+    public array $furtherNames = [];
     /** @var list<Message> */
     public array $messages = [];
     /** @var array<string, array{path:string, tag:string, isRepeated:bool, count:int, line:int, example:string}> Data that is added to comments */

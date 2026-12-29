@@ -41,6 +41,7 @@ final class ImportUndo
             'person' => ['birth_source', 'baptism_source', 'death_source', 'burial_source'],
             'marriage' => ['marriage_source', 'divorce_source'],
             'event' => ['event_source'],
+            'furthername' => ['name_source'],
         ],
         'denomination' => ['person' => ['denomination']],
         'profession' => ['person' => ['profession']],
@@ -99,12 +100,13 @@ final class ImportUndo
         }
         $changed = [];
         $connected = 0;
-        $changedEvents = $this->findPeopleWithChangedEvents($import['crdate'], $imported, array_flip($import['records']['event'] ?? []));
+        $changedRecords = $this->findPeopleWithChangedEvents($import['crdate'], $imported, array_flip($import['records']['event'] ?? []))
+            + $this->findPeopleWithChangedNames($import['crdate'], $imported, array_flip($import['records']['furthername'] ?? []));
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
             ->select(['uid', 'label_name', 'tstamp', 'mother', 'father'], self::PREFIX . 'person', ['deleted' => 0]);
         while ($row = $rows->fetchAssociative()) {
             $isImported = isset($imported[(int)$row['uid']]);
-            if (isset($changedEvents[(int)$row['uid']]) || ($isImported && (int)$row['tstamp'] > $import['crdate'])) {
+            if (isset($changedRecords[(int)$row['uid']]) || ($isImported && (int)$row['tstamp'] > $import['crdate'])) {
                 $changed[] = (string)$row['label_name'];
             }
             if (!$isImported && !isset($restored[(int)$row['uid']]) && (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])]))) {
@@ -144,6 +146,32 @@ final class ImportUndo
     }
 
     /**
+     * Finds people whose further names were changed after the import and will be deleted by the undo.
+     *
+     * @param array<int, mixed> $people Uids of the imported people as keys
+     * @param array<int, mixed> $names The same for the imported further names, which may belong to other people after a merge
+     * @return array<int, true> By uid of the person
+     */
+    private function findPeopleWithChangedNames(int $time, array $people, array $names): array
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'furthername');
+        $queryBuilder->getRestrictions()->removeAll();
+        $rows = $queryBuilder
+            ->select('uid', 'person', 'deleted')
+            ->from(self::PREFIX . 'furthername')
+            ->where($queryBuilder->expr()->gt('tstamp', $queryBuilder->createNamedParameter($time, ParameterType::INTEGER)))
+            ->executeQuery();
+        $changed = [];
+        while ($row = $rows->fetchAssociative()) {
+            if (isset($people[(int)$row['person']]) || (isset($names[(int)$row['uid']]) && (int)$row['deleted'] === 0)) {
+                $changed[(int)$row['person']] = true;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
      * @param Import $import
      * @return bool False if the import was already undone
      */
@@ -167,6 +195,8 @@ final class ImportUndo
             $this->deleteConnected('furtherrelation', ['rself', 'relation'], $people);
             $this->delete(self::PREFIX . 'event', 'uid', array_values($records['event'] ?? []));
             $this->deleteConnected('event', ['person'], $people);
+            $this->delete(self::PREFIX . 'furthername', 'uid', array_values($records['furthername'] ?? []));
+            $this->deleteConnected('furthername', ['person'], $people);
             $this->deleteConnected('event', ['marriage'], $marriages);
             $this->deletePhotos($people);
             $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
@@ -254,7 +284,7 @@ final class ImportUndo
     }
 
     /**
-     * Returns the records of a table that are still used by people, marriages or events in any folder.
+     * Returns the records of a table that are still used by people, marriages, events or further names in any folder.
      *
      * @return list<int>
      */

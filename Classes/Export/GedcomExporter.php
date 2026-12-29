@@ -14,6 +14,7 @@ use KBM\GyGedcom\Gedcom\GedcomWriter;
 use KBM\GyGedcom\Import\ImportPlanBuilder;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
+use KBM\GyGedcom\Tree\NameTypes;
 
 /**
  * Converts a family tree to a GEDCOM file
@@ -31,7 +32,8 @@ use KBM\GyGedcom\Tree\FamilyTree;
  * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession.
  * Some lines are only there if the normal line is ambiguous: _GIVN, _NPFX and _NSFX are the single parts of a name, _DATE the
  * fields of a date, _SEX the sex, _SORT the position in the list of partners, and _PARENT the text about a foster parent.
- * Below an event, _TYPE is the key of its type in genealogy.
+ * Below an event or a further name, _TYPE is the key of its type in genealogy. All further names have it, so they are never
+ * mistaken for the name at birth, a married name or a nickname.
  */
 final class GedcomExporter
 {
@@ -80,6 +82,7 @@ final class GedcomExporter
     /** @var array<int, true> Files that also belong to somebody whose data is not exported completely */
     private array $protectedFiles = [];
     private int $eventCount = 0;
+    private int $furtherNameCount = 0;
     /** @var array<string, array{count:int, examples:list<string>}> */
     private array $remarks = [];
 
@@ -97,7 +100,7 @@ final class GedcomExporter
         $this->tree = $tree;
         $this->options = $options;
         $this->sources = $this->sourceTexts = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
-        $this->eventCount = 0;
+        $this->eventCount = $this->furtherNameCount = 0;
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
@@ -137,6 +140,7 @@ final class GedcomExporter
             [
                 'people' => count($personRecords),
                 'families' => count($familyRecords),
+                'furtherNames' => $this->furtherNameCount,
                 'events' => $this->eventCount,
                 'places' => count($this->usedLocations),
                 'sources' => count($this->sources),
@@ -315,8 +319,35 @@ final class GedcomExporter
                 $name->add('_FAMILY', $family->id);
             }
         }
+        $this->addFurtherNames($record, $uid);
         foreach ($nobilityTitles as $title) {
             $record->add('TITL', $title);
+        }
+    }
+
+    /**
+     * Adds for example an alias or the name of a farm.
+     */
+    private function addFurtherNames(GedcomNode $record, int $uid): void
+    {
+        $types = $this->tree->nameTypes;
+        foreach ($this->tree->furtherNames[$uid] ?? [] as $row) {
+            $given = $this->toLine((string)$row['given_names']);
+            $surname = $this->toLine((string)$row['surname']);
+            $type = (string)$row['name_type'] ?: NameTypes::OTHER;
+            $name = $record->add('NAME', $this->join(' ', $this->cleanName($given), $surname === '' ? '' : '/' . $this->cleanName($surname) . '/'));
+            $name->add('TYPE', $types->getValue($type));
+            $name->add('_TYPE', $type);
+            $this->addText($name, 'GIVN', $given);
+            $this->addText($name, 'SURN', $surname);
+            // Of living people, only the names are exported.
+            if ($this->isComplete($uid)) {
+                foreach (FamilyTree::getUids($row['name_source']) as $source) {
+                    $this->addSource($name, $source);
+                }
+                $this->addText($name, 'NOTE', $row['comment']);
+            }
+            $this->furtherNameCount++;
         }
     }
 

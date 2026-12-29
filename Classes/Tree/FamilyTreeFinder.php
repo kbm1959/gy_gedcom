@@ -20,7 +20,7 @@ final class FamilyTreeFinder
     public const TABLE_PREFIX = 'tx_genealogy_domain_model_';
 
     /** Tables with data of people. Lists of names are not checked. */
-    private const PROTECTED_TABLES = ['person', 'marriage', 'furtherrelation', 'event', 'location', 'source'];
+    private const PROTECTED_TABLES = ['person', 'marriage', 'furtherrelation', 'event', 'furthername', 'location', 'source'];
 
     public function __construct(private readonly ConnectionPool $connectionPool)
     {

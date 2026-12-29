@@ -63,6 +63,9 @@
 			<trans-unit id="count.families" resname="count.families">
 				<source>Families</source>
 			</trans-unit>
+			<trans-unit id="count.furtherNames" resname="count.furtherNames">
+				<source>Further names</source>
+			</trans-unit>
 			<trans-unit id="count.events" resname="count.events">
 				<source>Events</source>
 			</trans-unit>
@@ -386,6 +389,9 @@
 			</trans-unit>
 			<trans-unit id="table.marriage" resname="table.marriage">
 				<source>Marriages and partners</source>
+			</trans-unit>
+			<trans-unit id="table.furthername" resname="table.furthername">
+				<source>Further names</source>
 			</trans-unit>
 			<trans-unit id="table.event" resname="table.event">
 				<source>Events</source>
@@ -753,6 +759,12 @@
 			<trans-unit id="merge.plan.changedEvents" resname="merge.plan.changedEvents">
 				<source>events of the family tree are changed</source>
 			</trans-unit>
+			<trans-unit id="merge.plan.newNames" resname="merge.plan.newNames">
+				<source>further names are added to people of the family tree</source>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedNames" resname="merge.plan.changedNames">
+				<source>further names of the family tree are changed</source>
+			</trans-unit>
 			<trans-unit id="merge.plan.newRelations" resname="merge.plan.newRelations">
 				<source>further relations are added</source>
 			</trans-unit>
@@ -887,6 +899,15 @@
 			</trans-unit>
 			<trans-unit id="merge.field.event_text" resname="merge.field.event_text">
 				<source>Description of the event</source>
+			</trans-unit>
+			<trans-unit id="merge.field.newName" resname="merge.field.newName">
+				<source>Further name</source>
+			</trans-unit>
+			<trans-unit id="merge.field.name_source" resname="merge.field.name_source">
+				<source>Source of the further name</source>
+			</trans-unit>
+			<trans-unit id="merge.field.name_type" resname="merge.field.name_type">
+				<source>Type of the further name</source>
 			</trans-unit>
 			<trans-unit id="merge.field.married" resname="merge.field.married">
 				<source>Married</source>

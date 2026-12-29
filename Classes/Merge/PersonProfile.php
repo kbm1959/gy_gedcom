@@ -23,7 +23,7 @@ final class PersonProfile
      * @param string $sex "m", "f" or empty if unknown
      * @param list<string> $givenNames See {@see NameComparer::splitGivenName()}
      * @param string $surname Name at birth, see {@see NameComparer::normalizeSurname()}
-     * @param list<string> $marriedNames
+     * @param list<string> $otherSurnames Married names and further names, for example after an immigration
      * @param int $link Uid of the person in the family tree, if the file proves it
      * @param int $hint Uid of the person in the family tree, if it is only likely
      */
@@ -32,7 +32,7 @@ final class PersonProfile
         public readonly string $sex,
         public readonly array $givenNames,
         public readonly string $surname,
-        public array $marriedNames,
+        public array $otherSurnames,
         public readonly ?EventDate $birth,
         public readonly ?EventDate $baptism,
         public readonly ?EventDate $death,
@@ -49,7 +49,7 @@ final class PersonProfile
      */
     public function getSurnames(): array
     {
-        return array_values(array_unique(array_filter([$this->surname, ...$this->marriedNames], static fn (string $name): bool => $name !== '')));
+        return array_values(array_unique(array_filter([$this->surname, ...$this->otherSurnames], static fn (string $name): bool => $name !== '')));
     }
 
     /**

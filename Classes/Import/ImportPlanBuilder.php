@@ -14,6 +14,7 @@ use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Tree\EventTypes;
+use KBM\GyGedcom\Tree\NameTypes;
 
 /**
  * Converts a GEDCOM file to the records of the extension genealogy
@@ -44,6 +45,7 @@ final class ImportPlanBuilder
     private GedcomDocument $document;
     private CountryList $countries;
     private EventTypes $eventTypes;
+    private NameTypes $nameTypes;
     private ImportPlan $plan;
     /** @var \Closure(string): string */
     private \Closure $getLabel;
@@ -61,13 +63,15 @@ final class ImportPlanBuilder
     /**
      * @param \Closure(string): string $getLabel Returns the meaning of a tag, or an empty text
      * @param EventTypes $eventTypes Types of the events in the family tree the data is for
+     * @param NameTypes $nameTypes The same for the further names
      */
-    public function build(GedcomDocument $document, CountryList $countries, \Closure $getLabel, EventTypes $eventTypes): ImportPlan
+    public function build(GedcomDocument $document, CountryList $countries, \Closure $getLabel, EventTypes $eventTypes, NameTypes $nameTypes): ImportPlan
     {
         $this->document = $document;
         $this->countries = $countries;
         $this->getLabel = $getLabel;
         $this->eventTypes = $eventTypes;
+        $this->nameTypes = $nameTypes;
         $this->plan = new ImportPlan();
         $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
         $this->used = $this->placeKeys = [];
@@ -331,7 +335,18 @@ final class ImportPlanBuilder
      */
     private function addNames(RecordDraft $draft, GedcomNode $person): array
     {
-        $names = $person->all('NAME');
+        $names = $ownFurtherNames = [];
+        foreach ($person->all('NAME') as $node) {
+            if ($node->first('_TYPE') !== null) {
+                // Written by this extension
+                $ownFurtherNames[] = $node;
+            } elseif ($this->isEmptyName($node)) {
+                // Some programs write a line for every kind of name, even if there is no such name.
+                $this->useAll($node);
+            } else {
+                $names[] = $node;
+            }
+        }
         $marriedNames = array_values(array_filter($names, static fn (GedcomNode $name): bool => strtolower($name->getValue('TYPE')) === 'married'));
         $name = array_values(array_filter($names, static fn (GedcomNode $name): bool => !in_array($name, $marriedNames, true)))[0] ?? null;
         if ($name !== null) {
@@ -358,6 +373,14 @@ final class ImportPlanBuilder
             $this->take($nameNode, 'NICK');
             $draft->fields['nickname'] = $nickname;
         }
+        $otherNames = array_filter($names, static fn (GedcomNode $other): bool => $other !== $name && !in_array($other, $marriedNames, true));
+        $this->takeOtherNickname($draft, $otherNames, $given . ' ' . ($surname ?? ''));
+        foreach ([...$otherNames, ...$ownFurtherNames] as $node) {
+            // The nickname is already used.
+            if (!isset($this->used[spl_object_id($node)])) {
+                $this->addFurtherName($draft, $node, $name);
+            }
+        }
         foreach ($givenNames ?? preg_split('/[\s,]+/u', $given, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $givenName) {
             $this->addNameText($draft, 'first_name', 'givennames', $givenName);
         }
@@ -370,6 +393,126 @@ final class ImportPlanBuilder
         }
 
         return $marriedNames;
+    }
+
+    /**
+     * Returns whether a name consists only of its type, for example "//" with the type "birth".
+     */
+    private function isEmptyName(GedcomNode $name): bool
+    {
+        $details = array_filter($name->children, static fn (GedcomNode $node): bool => $node->tag !== 'TYPE' && (trim($node->value) !== '' || $node->pointer !== '' || $node->children !== []));
+
+        return trim($name->value, '/ ') === '' && $details === [];
+    }
+
+    /**
+     * Uses a further name like "Betty" as nickname, if the file contains no other one.
+     *
+     * @param array<GedcomNode> $names
+     * @param string $fullName Given names and surname
+     */
+    private function takeOtherNickname(RecordDraft $draft, array $names, string $fullName): void
+    {
+        $getWords = static fn (string $text): array => preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($names as $name) {
+            $text = trim($this->toLine(rtrim($name->value, '/ ')), '" ');
+            $words = $getWords($text);
+            $isNickname = in_array(strtolower($name->getValue('TYPE')), ['aka', 'also known as', 'nickname'], true)
+                && !str_contains($text, '/')
+                && $name->getValue('SURN') === ''
+                && in_array(count($words), [1, 2], true)
+                && array_intersect($words, $getWords($fullName)) === []
+                && mb_strlen($text) <= self::MAX_NICKNAME_LENGTH;
+            if ($isNickname && ($draft->fields['nickname'] ?? $text) === $text) {
+                $draft->fields['nickname'] = $text;
+                $this->use($name, ...$name->all('TYPE'));
+                if ($this->toLine($name->getValue('GIVN')) === $text) {
+                    $this->take($name, 'GIVN');
+                }
+            }
+        }
+    }
+
+    /**
+     * @param GedcomNode|null $mainName Name at birth
+     */
+    private function addFurtherName(RecordDraft $draft, GedcomNode $node, ?GedcomNode $mainName): void
+    {
+        $isOwn = $node->first('_TYPE') !== null;
+        $value = $this->toLine($node->value);
+        $type = strtolower(trim($node->getValue('TYPE')));
+        $details = array_diff(array_map(static fn (GedcomNode $child): string => $child->tag, $node->children), ['TYPE', 'GIVN', 'SURN', ...self::IGNORED]);
+        if (!$isOwn && $value !== '' && $value === $this->toLine($mainName->value ?? '') && $details === [] && in_array($type, NameTypes::ALIASES, true)) {
+            // The same name again
+            $this->useAll($node);
+            return;
+        }
+        ['given' => $given, 'surname' => $surname, 'tags' => $tags] = $this->splitFurtherName($node);
+        if ($given === '' && $surname === '') {
+            return;
+        }
+
+        $name = new RecordDraft();
+        $this->use($node, ...$node->all(...$tags));
+        $ownType = $this->take($node, '_TYPE');
+        $nameType = $this->nameTypes->has($ownType) ? $ownType : $this->nameTypes->findByValue($node->getValue('TYPE'));
+        if ($nameType !== null) {
+            // Otherwise, the type gets to the comment.
+            $this->use(...$node->all('TYPE'));
+        }
+        $name->fields = ['name_type' => $nameType ?? NameTypes::OTHER];
+        foreach (['given_names' => $given, 'surname' => $surname] as $field => $text) {
+            $name->fields[$field] = $this->shorten($text, self::MAX_NAME_LENGTH);
+            $name->addText('comment', $name->fields[$field] === $text ? '' : $text);
+        }
+        foreach ($node->all('SOUR') as $source) {
+            $this->use($source);
+            $name->refer('name_source', 'source', $this->findSource($source));
+        }
+        $this->addNotes($name, 'comment', $node);
+        $this->addRest($name, 'comment', $node, ['NAME'], 'INDI');
+        $this->useAll($node);
+        $draft->furtherNames[] = $name;
+    }
+
+    /**
+     * Splits a further name. Titles and additions stay part of it, because they have no fields there.
+     *
+     * @return array{given:string, surname:string, tags:list<string>} Tags with parts of the name that are not needed any more
+     */
+    private function splitFurtherName(GedcomNode $node): array
+    {
+        $get = fn (string $tag): string => $this->toLine($node->getValue($tag));
+        $clean = fn (string $text): string => $this->toLine(str_replace('/', '-', $text));
+        $join = fn (string ...$parts): string => $this->toLine(implode(' ', $parts));
+        $value = $this->toLine($node->value);
+        if (trim($value, '/ ') === '') {
+            $surname = $get('SURN');
+            $prefix = str_starts_with($surname, $get('SPFX') . ' ') ? '' : $get('SPFX');
+
+            return ['given' => $join($get('NPFX'), $get('GIVN')), 'surname' => $join($prefix, $surname, $get('NSFX')), 'tags' => ['NPFX', 'GIVN', 'SPFX', 'SURN', 'NSFX']];
+        }
+
+        $parts = explode('/', $value);
+        // Some programs write "Gerald R/Jr/Ford/". Nobody can tell what the surname is.
+        [$given, $surname] = count($parts) > 3 ? [$join(...$parts), ''] : [trim($parts[0]), $join($parts[1] ?? '', $parts[2] ?? '')];
+        // The name can not contain slashes, the single parts can.
+        $given = $clean($get('GIVN')) === $given ? $get('GIVN') : $given;
+        $surname = $clean($get('SURN')) === $surname ? $get('SURN') : $surname;
+        if (count($parts) === 1 && $get('SURN') !== '' && str_ends_with(' ' . $given, ' ' . $get('SURN'))) {
+            $surname = $get('SURN');
+            $given = trim(substr($given, 0, -strlen($surname)));
+        }
+        $fullName = ' ' . $clean($given . ' ' . $surname) . ' ';
+
+        return [
+            'given' => $given,
+            'surname' => $surname,
+            'tags' => array_values(array_filter(
+                ['NPFX', 'GIVN', 'SPFX', 'SURN', 'NSFX'],
+                static fn (string $tag): bool => str_contains($fullName, ' ' . $clean($get($tag)) . ' ')
+            )),
+        ];
     }
 
     /**

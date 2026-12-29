@@ -108,12 +108,79 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame('Rosie', $people['I3']->fields['nickname']);
     }
 
+    /**
+     * @param list<string> $names
+     */
+    #[DataProvider('furtherNames')]
+    public function testFurtherNames(string $lines, string $nickname, string $comment, array $names = []): void
+    {
+        $person = $this->plan("0 @1@ INDI\n1 NAME Elizabeth Ann /Ford/\n" . $lines)->people['1'];
+
+        self::assertSame(['Elizabeth', 'Ann'], $person->references['first_name']['keys']);
+        self::assertSame($nickname, $person->fields['nickname'] ?? '');
+        self::assertSame($comment, $person->fields['comment'] ?? '');
+        self::assertSame($names, array_map(static fn (RecordDraft $name): string => implode('|', $name->fields), $person->furtherNames));
+    }
+
+    /**
+     * @return iterable<string, array{0:string, 1:string, 2:string, 3?:list<string>}> Type, given names, surname and comment of the further names
+     */
+    public static function furtherNames(): iterable
+    {
+        yield 'empty' => ["1 NAME //\n2 TYPE birth", '', ''];
+        yield 'empty with a note' => ["1 NAME //\n2 NOTE unknown", '', 'Name: //, unknown (GEDCOM: NAME)'];
+        yield 'nickname' => ["1 NAME Betty\n2 TYPE aka\n2 GIVN Betty", 'Betty', ''];
+        yield 'nickname without surname' => ["1 NAME Betty //\n2 TYPE aka", 'Betty', ''];
+        yield 'two words' => ["1 NAME Lady bird\n2 TYPE aka", 'Lady bird', ''];
+        yield 'source' => ["1 NAME Betty\n2 TYPE aka\n2 SOUR List", 'Betty', 'Name, Source: List (GEDCOM: NAME.SOUR)'];
+        yield 'only one fits' => ["1 NAME Betty\n2 TYPE aka\n1 NAME Lizzy\n2 TYPE aka", 'Betty', '', ['aka|Lizzy|']];
+        yield 'nickname already known' => ["2 NICK Beth\n1 NAME Betty\n2 TYPE aka", 'Beth', '', ['aka|Betty|']];
+        yield 'complete name' => ["1 NAME Frances /Grant/\n2 TYPE aka", '', '', ['aka|Frances|Grant']];
+        yield 'complete name without slashes' => ["1 NAME Elizabeth Winklmayr\n2 TYPE aka", '', '', ['aka|Elizabeth Winklmayr|']];
+        yield 'another type' => ["1 NAME Betty\n2 TYPE immigrant", '', '', ['immigration|Betty|']];
+        yield 'surname without slashes' => ["1 NAME Elizabeth Winklmayr\n2 TYPE aka\n2 SURN Winklmayr", '', '', ['aka|Elizabeth|Winklmayr']];
+        yield 'only parts' => ["1 NAME\n2 GIVN Eliza\n2 SPFX van\n2 SURN Grant\n2 NSFX Jr.", '', '', ['aka|Eliza|van Grant Jr.']];
+        yield 'title and addition' => ["1 NAME Dr. Eliza /Grant/ Jr.\n2 NPFX Dr.\n2 GIVN Eliza\n2 SURN Grant\n2 NSFX Jr.", '', '', ['aka|Dr. Eliza|Grant Jr.']];
+        yield 'too many slashes' => ["1 NAME Eliza R/Jr/Ford/\n2 TYPE aka", '', '', ['aka|Eliza R Jr Ford|']];
+        yield 'unknown type' => ["1 NAME Eliza /Grant/\n2 TYPE soldier name", '', '', ['other|Eliza|Grant|Name, TYPE: soldier name (GEDCOM: NAME.TYPE)']];
+        yield 'own type' => ["1 NAME Eliza /Grant/\n2 TYPE pen NAME", '', '', ['pen_name|Eliza|Grant']];
+        yield 'note and other data' => ["1 NAME Eliza /Grant/\n2 TYPE aka\n2 NOTE at school\n2 NICK Li", '', '', ["aka|Eliza|Grant|at school\n\nName, Nickname: Li (GEDCOM: NAME.NICK)"]];
+        yield 'the same name again' => ["1 NAME Elizabeth Ann /Ford/\n2 TYPE birth\n2 GIVN Elizabeth Ann", '', ''];
+        yield 'written by this extension' => ["1 NAME Betty\n2 TYPE aka\n2 _TYPE aka\n1 NAME X\n2 TYPE Gone\n2 _TYPE gone", '', '', ['aka|Betty|', 'other|X||Name, TYPE: Gone (GEDCOM: NAME.TYPE)']];
+    }
+
+    public function testEmptyNameBeforeTheRealOne(): void
+    {
+        $person = $this->plan("0 @1@ INDI\n1 NAME //\n2 TYPE birth\n1 NAME Anna /Muster/")->people['1'];
+
+        self::assertSame('Muster', $person->getKey('birth_name'));
+        self::assertArrayNotHasKey('comment', $person->fields);
+    }
+
     public function testRedundantTypesAreNoComment(): void
     {
         $plan = $this->plan("0 @I1@ INDI\n1 NAME Anna /Muster/\n2 TYPE birth\n1 NOTE text\n2 _NSTY Y\n0 @I2@ INDI\n1 NAME Eva /Muster/\n2 TYPE immigrant");
 
         self::assertSame('text', $plan->people['I1']->fields['comment']);
         self::assertStringContainsString('immigrant', (string)$plan->people['I2']->fields['comment']);
+    }
+
+    public function testFurtherNameKeepsItsSource(): void
+    {
+        $plan = $this->plan("0 @1@ INDI\n1 NAME Anna /Muster/\n1 NAME Anna /Test/\n2 SOUR @S@\n3 PAGE 5\n0 @S@ SOUR\n1 TITL Church book");
+        $name = $plan->people['1']->furtherNames[0];
+
+        self::assertSame('S', $name->getKey('name_source'));
+        self::assertSame('Name, Source, Page: 5 (GEDCOM: NAME.SOUR.PAGE)', $name->fields['comment']);
+        self::assertArrayNotHasKey('comment', $plan->people['1']->fields);
+    }
+
+    public function testFurtherNameIsNoNameAtBirth(): void
+    {
+        $person = $this->plan("0 @1@ INDI\n1 NAME /Hof/\n2 TYPE estate\n2 _TYPE house_name")->people['1'];
+
+        self::assertSame('', $person->getKey('birth_name'));
+        self::assertCount(1, $person->furtherNames);
     }
 
     #[DataProvider('titles')]

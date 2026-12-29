@@ -38,7 +38,7 @@ final class ProfileBuilder
                 $person,
                 $tree->getLinkedNames('first_name', 'givennames', $uid),
                 $tree->getName('surnames', $person['birth_name']),
-                $marriedNames[$uid] ?? [],
+                [...$marriedNames[$uid] ?? [], ...array_map(strval(...), array_column($tree->furtherNames[$uid] ?? [], 'surname'))],
                 $getPlace($person['birth_location']),
                 $getPlace($person['death_location'])
             );
@@ -67,7 +67,7 @@ final class ProfileBuilder
                 $person->fields,
                 implode(' ', $person->references['first_name']['keys'] ?? []),
                 $person->getKey('birth_name'),
-                $marriedNames[$id] ?? [],
+                [...$marriedNames[$id] ?? [], ...array_map(static fn (RecordDraft $name): string => (string)$name->fields['surname'], $person->furtherNames)],
                 $getPlace($person, 'birth_location'),
                 $getPlace($person, 'death_location'),
                 $links[$id] ?? 0
@@ -80,14 +80,14 @@ final class ProfileBuilder
 
     /**
      * @param array<string, mixed> $fields
-     * @param list<string> $marriedNames
+     * @param list<string> $otherSurnames Married names and further names
      */
     private function build(
         int|string $key,
         array $fields,
         string $givenNames,
         string $surname,
-        array $marriedNames,
+        array $otherSurnames,
         string $birthPlace,
         string $deathPlace,
         int $link = 0
@@ -97,7 +97,7 @@ final class ProfileBuilder
             in_array($fields['gender'], ['m', 'f'], true) ? $fields['gender'] : '',
             $this->nameComparer->splitGivenName($givenNames),
             $this->nameComparer->normalizeSurname($surname),
-            array_values(array_filter(array_map($this->nameComparer->normalizeSurname(...), $marriedNames), static fn (string $name): bool => $name !== '')),
+            array_values(array_filter(array_map($this->nameComparer->normalizeSurname(...), $otherSurnames), static fn (string $name): bool => $name !== '')),
             EventDate::create($fields, 'birth'),
             EventDate::create($fields, 'baptism'),
             EventDate::create($fields, 'death'),
