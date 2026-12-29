@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Import;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use KBM\GyGedcom\Merge\MergeUndo;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
@@ -34,8 +35,13 @@ final class ImportUndo
         'location' => [
             'person' => ['birth_location', 'baptism_location', 'death_location', 'burial_location', 'city', 'life_location'],
             'marriage' => ['marriage_location', 'divorce_location'],
+            'event' => ['event_location'],
         ],
-        'source' => ['person' => ['birth_source', 'baptism_source', 'death_source', 'burial_source'], 'marriage' => ['marriage_source', 'divorce_source']],
+        'source' => [
+            'person' => ['birth_source', 'baptism_source', 'death_source', 'burial_source'],
+            'marriage' => ['marriage_source', 'divorce_source'],
+            'event' => ['event_source'],
+        ],
         'denomination' => ['person' => ['denomination']],
         'profession' => ['person' => ['profession']],
     ];
@@ -93,11 +99,12 @@ final class ImportUndo
         }
         $changed = [];
         $connected = 0;
+        $changedEvents = $this->findPeopleWithChangedEvents($import['crdate']);
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . 'person')
             ->select(['uid', 'label_name', 'tstamp', 'mother', 'father'], self::PREFIX . 'person', ['deleted' => 0]);
         while ($row = $rows->fetchAssociative()) {
             if (isset($imported[(int)$row['uid']])) {
-                if ((int)$row['tstamp'] > $import['crdate']) {
+                if ((int)$row['tstamp'] > $import['crdate'] || isset($changedEvents[(int)$row['uid']])) {
                     $changed[] = (string)$row['label_name'];
                 }
             } elseif (!isset($restored[(int)$row['uid']]) && (isset($imported[FamilyTree::getUid($row['mother'])]) || isset($imported[FamilyTree::getUid($row['father'])]))) {
@@ -106,6 +113,24 @@ final class ImportUndo
         }
 
         return ['changed' => array_slice($changed, 0, self::MAX_EXAMPLES), 'changedCount' => count($changed), 'connectedCount' => $connected, 'kept' => $kept];
+    }
+
+    /**
+     * @return array<int, true> By uid of the person
+     */
+    private function findPeopleWithChangedEvents(int $time): array
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::PREFIX . 'event');
+        $queryBuilder->getRestrictions()->removeAll();
+        $people = $queryBuilder
+            ->select('person')
+            ->distinct()
+            ->from(self::PREFIX . 'event')
+            ->where($queryBuilder->expr()->gt('tstamp', $queryBuilder->createNamedParameter($time, ParameterType::INTEGER)), $queryBuilder->expr()->gt('person', 0))
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_fill_keys(array_map(intval(...), $people), true);
     }
 
     /**
@@ -124,12 +149,14 @@ final class ImportUndo
             $records = $import['records'];
             $people = array_values($records['person'] ?? []);
             $this->delete(self::PREFIX . 'person', 'uid', $people);
-            $this->delete(self::PREFIX . 'marriage', 'uid', array_values($records['marriage'] ?? []));
+            $marriages = array_values($records['marriage'] ?? []);
+            $this->delete(self::PREFIX . 'marriage', 'uid', $marriages);
             $this->delete(self::PREFIX . 'furtherrelation', 'uid', array_values($records['furtherrelation'] ?? []));
             // Marriages and relations added after the import make no sense without the person.
-            foreach (['marriage' => ['self', 'spouse'], 'furtherrelation' => ['rself', 'relation']] as $table => $fields) {
-                $this->deleteConnected($table, $fields, array_flip($people));
-            }
+            array_push($marriages, ...$this->deleteConnected('marriage', ['self', 'spouse'], $people));
+            $this->deleteConnected('furtherrelation', ['rself', 'relation'], $people);
+            $this->deleteConnected('event', ['person'], $people);
+            $this->deleteConnected('event', ['marriage'], $marriages);
             $this->deletePhotos($people);
             $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
 
@@ -172,21 +199,28 @@ final class ImportUndo
     }
 
     /**
+     * Deletes the records that refer to one of the deleted people or marriages.
+     *
      * @param list<string> $fields
-     * @param array<int, int> $people Uids of the people as keys
+     * @param list<int> $deleted
+     * @return list<int> Uids of these records
      */
-    private function deleteConnected(string $table, array $fields, array $people): void
+    private function deleteConnected(string $table, array $fields, array $deleted): array
     {
         $uids = [];
+        $deleted = array_flip($deleted);
         $rows = $this->connectionPool->getConnectionForTable(self::PREFIX . $table)->select(['uid', ...$fields], self::PREFIX . $table, ['deleted' => 0]);
         while ($row = $rows->fetchAssociative()) {
             foreach ($fields as $field) {
-                if (isset($people[FamilyTree::getUid($row[$field])])) {
+                if (isset($deleted[FamilyTree::getUid($row[$field])])) {
                     $uids[] = (int)$row['uid'];
                 }
             }
         }
-        $this->delete(self::PREFIX . $table, 'uid', array_values(array_unique($uids)));
+        $uids = array_values(array_unique($uids));
+        $this->delete(self::PREFIX . $table, 'uid', $uids);
+
+        return $uids;
     }
 
     /**
@@ -209,7 +243,7 @@ final class ImportUndo
     }
 
     /**
-     * Returns the records of a table that are still used by people or marriages in any folder.
+     * Returns the records of a table that are still used by people, marriages or events in any folder.
      *
      * @return list<int>
      */

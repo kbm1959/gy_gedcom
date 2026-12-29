@@ -7,6 +7,7 @@ namespace KBM\GyGedcom\Tests\Unit\Import;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
+use KBM\GyGedcom\Tree\EventTypes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -71,12 +72,16 @@ final class ImportPlanBuilderTest extends TestCase
             $plan->places[$person->getKey('birth_location')]->fields
         );
         self::assertSame(
-            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)\nEmigration: 1880, New York (GEDCOM: EMIG)",
+            "first\n\nshared\n\nBirth, Source, Page: 12 (GEDCOM: BIRT.SOUR.PAGE)",
             $person->fields['comment']
         );
+        self::assertCount(1, $person->events);
+        self::assertSame('emigration', $person->events[0]->fields['event_type']);
+        self::assertSame(1880, $person->events[0]->fields['event_year']);
+        self::assertSame('New York|0|220|0', $person->events[0]->getKey('event_location'));
         self::assertSame(1, $person->fields['deceased']);
         self::assertSame('AUTH: Pfarrer (GEDCOM: AUTH)', $plan->sources['S1']->fields['s_comment']);
-        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE', 'INDI.EMIG'], array_column($plan->withoutField, 'path'));
+        self::assertSame(['SOUR.AUTH', 'INDI.BIRT.SOUR.PAGE'], array_column($plan->withoutField, 'path'));
     }
 
     public function testNicknames(): void
@@ -210,7 +215,8 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertCount(2, $plan->marriages);
         [$first, $second] = $plan->marriages;
         self::assertSame(['1', '2', 1, 1, 1870], [$first->getKey('self'), $first->getKey('spouse'), $first->fields['married'], $first->fields['divorced'], $first->fields['marriage_year']]);
-        self::assertSame("kirchlich\n\nENGA: 1869 (GEDCOM: ENGA)", $first->fields['m_comment']);
+        self::assertSame('kirchlich', $first->fields['m_comment']);
+        self::assertSame(['engagement 1869'], $this->describeEvents($first));
         self::assertSame([0, 0, 1880], [$second->fields['married'], $second->fields['divorced'], $second->fields['marriage_year']]);
         // Names without a marriage of their own are not lost.
         self::assertSame(['Schmitt', 'Rest'], [$first->getKey('f_marriage_name'), $second->getKey('f_marriage_name')]);
@@ -340,15 +346,108 @@ final class ImportPlanBuilderTest extends TestCase
     public function testCremationFillsMissingBurial(): void
     {
         $cremation = "1 CREM\n2 DATE 1970\n2 PLAC Trier\n2 AGE 80y";
-        $person = $this->plan("0 @1@ INDI\n" . $cremation)->people['1'];
+        $withoutTypes = new EventTypes();
+        $person = $this->plan("0 @1@ INDI\n" . $cremation, $withoutTypes)->people['1'];
         self::assertSame(1970, $person->fields['burial_year']);
         self::assertSame('Trier|0|0|0', $person->getKey('burial_location'));
         self::assertStringContainsString('CREM (GEDCOM: CREM)', $person->fields['comment']);
         self::assertStringContainsString('80y (GEDCOM: CREM.AGE)', $person->fields['comment']);
 
-        $person = $this->plan("0 @1@ INDI\n1 BURI\n2 DATE 1971\n" . $cremation)->people['1'];
+        $person = $this->plan("0 @1@ INDI\n1 BURI\n2 DATE 1971\n" . $cremation, $withoutTypes)->people['1'];
         self::assertSame(1971, $person->fields['burial_year']);
-        self::assertStringContainsString('CREM: 1970, Trier, 80y (GEDCOM: CREM)', $person->fields['comment']);
+        self::assertSame(['other CREM 1970 # CREM, AGE: 80y (GEDCOM: CREM.AGE)'], $this->describeEvents($person));
+
+        // Usually there is a type for it.
+        $person = $this->plan("0 @1@ INDI\n" . $cremation)->people['1'];
+        self::assertArrayNotHasKey('burial_year', $person->fields);
+        self::assertArrayNotHasKey('comment', $person->fields);
+        self::assertSame(['cremation 1970 # CREM, AGE: 80y (GEDCOM: CREM.AGE)'], $this->describeEvents($person));
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('events')]
+    public function testEvents(string $lines, array $expected, string $comment = '', string $field = '', string $value = ''): void
+    {
+        $person = $this->plan("0 @1@ INDI\n" . $lines)->people['1'];
+
+        self::assertSame($expected, $this->describeEvents($person));
+        self::assertSame($comment, $person->fields['comment'] ?? '');
+        if ($field !== '') {
+            self::assertSame($value, implode(',', $person->references[$field]['keys'] ?? [$person->fields[$field] ?? '']));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0:string, 1:list<string>, 2?:string, 3?:string, 4?:string}>
+     */
+    public static function events(): iterable
+    {
+        $long = str_repeat('x', 300);
+        yield 'only a letter' => ['1 EMIG Y', [], 'Emigration: Y (GEDCOM: EMIG)'];
+        yield 'two of a kind' => ["1 EMIG Y\n2 DATE 1880\n2 NOTE by ship\n1 EMIG\n2 DATE 1890", ['emigration 1880 # by ship', 'emigration 1890']];
+        yield 'text in the type' => ["1 GRAD\n2 TYPE Abitur\n2 DATE 1901", ['graduation Abitur 1901']];
+        yield 'text and type' => ["1 OCCU Farmer\n2 TYPE own farm\n2 DATE 1901", ['profession Farmer 1901 # OCCU, TYPE: own farm (GEDCOM: OCCU.TYPE)'], '', 'profession', 'Farmer'];
+        yield 'no type with this tag' => ["1 BARM\n2 DATE 1901", ['other BARM 1901']];
+        yield 'general event' => ["1 EVEN\n2 TYPE Arrival\n2 DATE 1901", ['other Arrival 1901']];
+        yield 'general event with a known label' => ["1 EVEN Infantry\n2 TYPE militärdienst\n2 DATE 1901", ['military_service Infantry 1901']];
+        yield 'general event with a known key' => ["1 FACT Infantry\n2 TYPE Military Service\n2 DATE 1901", ['military_service Infantry 1901']];
+        yield 'general event without details' => ["1 EVEN White\n2 TYPE Race", [], 'EVEN: White, Race (GEDCOM: EVEN)'];
+        yield 'profession without details' => ['1 OCCU Farmer', [], '', 'profession', 'Farmer'];
+        yield 'profession with date' => ["1 OCCU Farmer\n2 DATE FROM 1901 TO 1905", ['profession Farmer 1901'], '', 'profession', 'Farmer'];
+        yield 'education with date' => ["1 EDUC School\n2 DATE 1901", ['education School 1901'], '', 'education', 'School'];
+        yield 'residence without date' => ["1 RESI\n2 PLAC Trier", [], '', 'life_location', 'Trier|0|0|0'];
+        yield 'residence with date' => ["1 RESI\n2 DATE 1901\n2 PLAC Trier", ['residence 1901 @Trier|0|0|0'], '', 'life_location', 'Trier|0|0|0'];
+        yield 'residence with text' => ["1 RESI Age: 5\n2 PLAC Trier", ['residence Age: 5 @Trier|0|0|0'], '', 'life_location', 'Trier|0|0|0'];
+        yield 'residence with only a text' => ['1 RESI Age: 5', [], 'RESI: Age: 5 (GEDCOM: RESI)'];
+        yield 'residence with address' => ["1 RESI\n2 DATE 1901\n2 ADDR Weg 1", ['residence 1901'], '', 'address', 'Weg 1'];
+        yield 'long text' => ["1 GRAD " . $long . "\n2 DATE 1901", ['graduation 1901 # ' . $long]];
+        yield 'unknown date' => ["1 EMIG\n2 DATE long ago", ['emigration # Emigration, Date: long ago (GEDCOM: EMIG.DATE)']];
+        yield 'source' => ["1 EMIG\n2 SOUR List\n3 PAGE 5", ['emigration # Emigration, Source, Page: 5 (GEDCOM: EMIG.SOUR.PAGE)']];
+        yield 'second phone number' => ["1 PHON 1\n1 PHON 2\n2 _TYPE x", [], 'PHON: 2, x (GEDCOM: PHON)'];
+    }
+
+    public function testEventsOfCouples(): void
+    {
+        $plan = $this->plan(<<<'GED'
+            0 @1@ INDI
+            0 @2@ INDI
+            0 @F@ FAM
+            1 HUSB @1@
+            1 WIFE @2@
+            1 ENGA
+            2 DATE 1900
+            1 EVEN
+            2 TYPE Partnership
+            2 DATE 1901
+            1 EVEN
+            2 TYPE separation
+            2 DATE 1910
+            1 CENS
+            2 DATE 1905
+            GED);
+
+        self::assertSame(1901, $plan->marriages[0]->fields['marriage_year']);
+        self::assertSame(['engagement 1900', 'separation 1910', 'other CENS 1905'], $this->describeEvents($plan->marriages[0]));
+        self::assertArrayNotHasKey('m_comment', $plan->marriages[0]->fields);
+    }
+
+    /**
+     * @return list<string> Type, name, text, year, place and comment
+     */
+    private function describeEvents(RecordDraft $draft): array
+    {
+        return array_map(static function (RecordDraft $event): string {
+            $year = (string)($event->fields['event_year'] ?? '');
+            $parts = [$event->fields['event_type'], $event->fields['event_name'] ?? '', $event->fields['event_text'], $year];
+            $place = $event->getKey('event_location');
+            $comment = $event->fields['comment'] ?? '';
+
+            return implode(' ', array_filter($parts, static fn (string $part): bool => $part !== ''))
+                . ($place === '' || $event->fields['event_type'] !== 'residence' ? '' : ' @' . $place)
+                . ($comment === '' ? '' : ' # ' . $comment);
+        }, $draft->events);
     }
 
     public function testStateOfMarriageAndCauseAtBirth(): void
@@ -431,8 +530,8 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame('neu', $this->plan("0 @1@ INDI\n1 SOUR @ST1@\n" . $source . "\n1 NOTE neu")->sources['ST1']->fields['s_comment']);
     }
 
-    private function plan(string $records): ImportPlan
+    private function plan(string $records, ?EventTypes $eventTypes = null): ImportPlan
     {
-        return TestEnvironment::plan(TestEnvironment::parseRecords($records));
+        return TestEnvironment::plan(TestEnvironment::parseRecords($records), $eventTypes);
     }
 }

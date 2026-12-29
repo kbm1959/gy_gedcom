@@ -9,6 +9,7 @@ use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportPlanBuilder;
+use KBM\GyGedcom\Import\RecordDraft;
 
 /**
  * Finds problems in a GEDCOM file and describes what the import would do
@@ -58,6 +59,7 @@ final class FileChecker
             [
                 'people' => count($people),
                 'families' => count($document->getRecords('FAM')),
+                'events' => array_sum(array_map(static fn (RecordDraft $draft): int => count($draft->events), [...array_values($plan->people), ...$plan->marriages])),
                 'places' => count($plan->places),
                 'sources' => count($document->getRecords('SOUR')),
                 'notes' => count($document->getRecords('NOTE')),

@@ -13,6 +13,7 @@ use KBM\GyGedcom\Gedcom\GedcomDate;
 use KBM\GyGedcom\Gedcom\GedcomDocument;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
+use KBM\GyGedcom\Tree\EventTypes;
 
 /**
  * Converts a GEDCOM file to the records of the extension genealogy
@@ -26,13 +27,23 @@ final class ImportPlanBuilder
     private const IGNORED = ['CHAN', 'RIN', 'RFN', 'AFN', '_UID', 'SUBM', 'SUBN', 'ANCI', 'DESI', '_CREA', '_CREAT', '_NSTY'];
     /** Values that only repeat what the field is, by path */
     private const REDUNDANT = ['NAME.TYPE' => 'birth', 'MARR.TYPE' => 'marriage'];
+    /** Events of the standard. If a family tree has no type with this tag, the event gets the type "other". */
+    public const EVENT_TAGS = [
+        EventTypes::PERSON => [
+            'ADOP', 'BARM', 'BASM', 'BLES', 'CENS', 'CHRA', 'CONF', 'CREM', 'EMIG', 'FCOM', 'GRAD', 'IMMI', 'NATU', 'ORDN', 'PROB', 'RETI', 'WILL',
+            ...GedcomExporter::FIELD_TAGS,
+        ],
+        EventTypes::COUPLE => ['ANUL', 'CENS', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS'],
+    ];
     private const MAX_NAME_LENGTH = 255;
+    private const MAX_EVENT_NAME_LENGTH = 100;
     private const MAX_NICKNAME_LENGTH = 100;
     private const MAX_EXAMPLE_LENGTH = 120;
     private const DATE_FIELDS = ['day' => 'day', 'month' => 'month', 'year' => 'year', 'day_two' => 'dayTwo', 'month_two' => 'monthTwo', 'year_two' => 'yearTwo'];
 
     private GedcomDocument $document;
     private CountryList $countries;
+    private EventTypes $eventTypes;
     private ImportPlan $plan;
     /** @var \Closure(string): string */
     private \Closure $getLabel;
@@ -49,12 +60,14 @@ final class ImportPlanBuilder
 
     /**
      * @param \Closure(string): string $getLabel Returns the meaning of a tag, or an empty text
+     * @param EventTypes $eventTypes Types of the events in the family tree the data is for
      */
-    public function build(GedcomDocument $document, CountryList $countries, \Closure $getLabel): ImportPlan
+    public function build(GedcomDocument $document, CountryList $countries, \Closure $getLabel, EventTypes $eventTypes): ImportPlan
     {
         $this->document = $document;
         $this->countries = $countries;
         $this->getLabel = $getLabel;
+        $this->eventTypes = $eventTypes;
         $this->plan = new ImportPlan();
         $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
         $this->used = $this->placeKeys = [];
@@ -83,6 +96,7 @@ final class ImportPlanBuilder
                     // No marriage was found for this name.
                     unset($this->used[spl_object_id($node)]);
                 }
+                $this->addEvents($draft, EventTypes::PERSON, $person);
                 $this->addRest($draft, 'comment', $person);
                 $this->addPhotos([$person->id], $person);
             }
@@ -240,7 +254,7 @@ final class ImportPlanBuilder
         $this->addEvent($draft, 'baptism', $person->all('CHR', 'BAPM')[0] ?? null);
         $burial = $person->first('BURI');
         $cremation = $person->first('CREM');
-        if ($burial === null && $cremation !== null && $cremation->all('DATE', 'PLAC') !== []) {
+        if ($burial === null && $cremation !== null && $cremation->all('DATE', 'PLAC') !== [] && $this->eventTypes->findByTag(EventTypes::PERSON, 'CREM') === null) {
             $burial = $cremation;
             // The fields of the burial do not tell the difference.
             $draft->addText('comment', (($this->getLabel)('CREM') ?: 'CREM') . ' (GEDCOM: CREM)');
@@ -261,20 +275,25 @@ final class ImportPlanBuilder
             }
         }
 
-        foreach ($person->all('OCCU') as $node) {
+        // Events of this extension are not stored in the fields, see addEvents().
+        $getFieldNodes = static fn (string $tag): array => array_filter($person->all($tag), static fn (GedcomNode $node): bool => $node->first('_TYPE') === null);
+        foreach ($getFieldNodes('OCCU') as $node) {
             $this->addName($draft, 'profession', 'profession', $node);
         }
         $religion = $person->first('RELI');
         if ($religion !== null) {
             $this->addName($draft, 'denomination', 'denomination', $religion);
         }
-        foreach ($person->all('EDUC') as $node) {
+        foreach ($getFieldNodes('EDUC') as $node) {
             $this->use($node);
             $draft->addText('education', trim($node->value));
         }
         $this->addContacts($draft, $person);
-        foreach ($person->all('RESI') as $residence) {
-            $this->use($residence);
+        foreach ($getFieldNodes('RESI') as $residence) {
+            if ($this->getEventText($residence) === '') {
+                // Other texts have no field at the person. They belong to an event or the comment.
+                $this->use($residence);
+            }
             $place = $residence->first('PLAC');
             if ($place !== null) {
                 $this->addPlace($draft, 'life_location', $place);
@@ -458,6 +477,85 @@ final class ImportPlanBuilder
             $this->use($source);
             $draft->refer($event . '_source', 'source', $this->findSource($source));
         }
+    }
+
+    /**
+     * Adds everything with a date or place that has no fields of its own, for example an emigration. A profession, an
+     * education or a residence with a date is an event in addition to the field of the person.
+     *
+     * @param RecordDraft $draft Person or marriage
+     */
+    private function addEvents(RecordDraft $draft, string $kind, GedcomNode $record): void
+    {
+        foreach ($record->children as $node) {
+            // Fields of the person are already used, but only their text. All others were taken for something else then.
+            $isTaken = isset($this->used[spl_object_id($node)]) && !in_array($node->tag, GedcomExporter::FIELD_TAGS, true);
+            if (!$isTaken && $this->isEvent($kind, $node)) {
+                $draft->events[] = $this->createEvent($kind, $node, $record->tag);
+            }
+        }
+    }
+
+    private function isEvent(string $kind, GedcomNode $node): bool
+    {
+        $isGeneral = in_array($node->tag, [EventTypes::GENERAL_TAG, 'FACT'], true);
+        if ($node->first('_TYPE') !== null && ($isGeneral || EventTypes::isUsable($kind, $node->tag))) {
+            // Written by this extension
+            return true;
+        }
+        $isKnown = $isGeneral || in_array($node->tag, self::EVENT_TAGS[$kind], true) || $this->eventTypes->findByTag($kind, $node->tag) !== null;
+        $details = array_filter($node->all('DATE', 'PLAC', 'SOUR'), static fn (GedcomNode $detail): bool => trim($detail->value) !== '' || $detail->pointer !== '');
+        if ($node->tag === 'RESI' && $this->getEventText($node) === '') {
+            // The place alone is already a life location.
+            $details = array_filter($details, static fn (GedcomNode $detail): bool => $detail->tag !== 'PLAC');
+        }
+
+        return $isKnown && $details !== [];
+    }
+
+    private function createEvent(string $kind, GedcomNode $node, string $recordTag): RecordDraft
+    {
+        $event = new RecordDraft();
+        $this->use($node);
+        $isGeneral = in_array($node->tag, [EventTypes::GENERAL_TAG, 'FACT'], true);
+        $name = $isGeneral ? $this->toLine($this->take($node, 'TYPE')) : '';
+        $type = $this->take($node, '_TYPE');
+        if (!$this->eventTypes->has($kind, $type)) {
+            $type = ($isGeneral ? $this->eventTypes->findByName($kind, $name ?: $type) : $this->eventTypes->findByTag($kind, $node->tag)) ?? EventTypes::OTHER;
+            $name = $name ?: ($isGeneral ? '' : (($this->getLabel)($node->tag) ?: $node->tag));
+        }
+        $event->fields['event_type'] = $type;
+        if ($type === EventTypes::OTHER && $name !== $this->eventTypes->getLabel($kind, $type)) {
+            $event->fields['event_name'] = $this->shorten($name, self::MAX_EVENT_NAME_LENGTH);
+            $event->addText('comment', $event->fields['event_name'] === $name ? '' : $name);
+        }
+
+        $text = $this->getEventText($node);
+        $typeNode = $isGeneral ? null : $node->first('TYPE');
+        if ($text === '' && $typeNode !== null && !isset($this->used[spl_object_id($typeNode)])) {
+            $text = $this->toLine($this->take($node, 'TYPE'));
+        }
+        // Longer texts only fit into the comment.
+        $isShort = mb_strlen($text) <= self::MAX_NAME_LENGTH;
+        $event->fields['event_text'] = $isShort ? $text : '';
+        $event->addText('comment', $isShort ? '' : $text);
+
+        $this->addEvent($event, 'event', $node);
+        $this->addNotes($event, 'comment', $node);
+        $this->addRest($event, 'comment', $node, [$node->tag], $recordTag);
+        $this->useAll($node);
+
+        return $event;
+    }
+
+    /**
+     * Returns the text in the line of an event. The letter "Y" only tells that the event took place.
+     */
+    private function getEventText(GedcomNode $node): string
+    {
+        $text = $this->toLine($node->value);
+
+        return strtoupper($text) === 'Y' && !in_array($node->tag, GedcomExporter::TEXT_TAGS, true) ? '' : $text;
     }
 
     /**
@@ -956,7 +1054,7 @@ final class ImportPlanBuilder
         if ($wedding === null) {
             // This is how the export writes couples who are not married.
             foreach ($family->all('EVEN') as $event) {
-                if ($event->getValue('TYPE') === 'Partnership') {
+                if ($event->getValue('TYPE') === 'Partnership' && $event->first('_TYPE') === null) {
                     $wedding = $event;
                     $this->take($event, 'TYPE');
                     break;
@@ -972,6 +1070,7 @@ final class ImportPlanBuilder
         foreach (['father' => 'm_marriage_name', 'mother' => 'f_marriage_name'] as $role => $field) {
             $this->addMarriedName($marriage, $field, $family->id, $couple[$role], $marriedNames[$couple[$role]]);
         }
+        $this->addEvents($marriage, EventTypes::COUPLE, $family);
         $this->addNotes($marriage, 'm_comment', $family);
         $this->addRest($marriage, 'm_comment', $family);
     }
@@ -1135,11 +1234,13 @@ final class ImportPlanBuilder
 
     /**
      * Adds everything that was not used to the comment, one line for each entry.
+     *
+     * @param list<string> $path Tags from the record to this line, if it is not the record itself
      */
-    private function addRest(RecordDraft $draft, string $field, GedcomNode $record): void
+    private function addRest(RecordDraft $draft, string $field, GedcomNode $record, array $path = [], string $recordTag = ''): void
     {
         $lines = [];
-        $this->collectRest($record, [], $record->tag, $lines);
+        $this->collectRest($record, $path, $recordTag ?: $record->tag, $lines);
         if ($lines !== []) {
             $draft->addText($field, implode("\n", $lines), "\n\n");
         }

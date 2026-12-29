@@ -8,6 +8,7 @@ use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 
 /**
@@ -96,6 +97,7 @@ final class RecordComparer
             $this->addChange($id, 'deceased', ChangeKind::Addition, '', 'Y');
         }
 
+        $this->findNewEvents($id, EventTypes::PERSON, $draft, $this->tree->events[EventTypes::PERSON][$uid] ?? []);
         $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
         $this->comparePlace($id, 'city', $draft, $person);
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
@@ -190,6 +192,31 @@ final class RecordComparer
         }
         $treeTitles = array_map(fn (int $uid): string => (string)($this->tree->sources[$uid]['source'] ?? ''), FamilyTree::getUids($row[$event . '_source']));
         $this->compareItems($id, $event . '_source', $titles, $treeTitles, $detail);
+    }
+
+    /**
+     * Reports events that are not in the family tree. The merge can not add them to people who already exist.
+     *
+     * @param list<array<string, mixed>> $rows Events of the family tree
+     */
+    private function findNewEvents(int|string $id, string $kind, RecordDraft $draft, array $rows): void
+    {
+        $getType = static fn (array $fields): string => ($fields['event_type'] ?: EventTypes::OTHER) . '|' . trim((string)($fields['event_name'] ?? ''));
+        foreach ($draft->events as $event) {
+            $text = (string)$event->fields['event_text'];
+            $date = $this->personDescriber->formatDate($event->fields, 'event');
+            foreach ($rows as $row) {
+                $isSame = $getType($row) === $getType($event->fields)
+                    && $this->personDescriber->formatDate($row, 'event') === $date
+                    && $this->normalize((string)$row['event_text']) === $this->normalize($text);
+                if ($isSame) {
+                    continue 2;
+                }
+            }
+            $label = $event->fields['event_name'] ?? '' ?: $this->tree->eventTypes->getLabel($kind, (string)$event->fields['event_type']);
+            $details = array_filter([$text, $date, $this->getPlanPlace($event->getKey('event_location'))], static fn (string $detail): bool => $detail !== '');
+            $this->messages[] = new Message('eventNotMerged', 0, $this->getPlanName((string)$id) . ': ' . $label . ($details === [] ? '' : ' – ' . implode(', ', $details)));
+        }
     }
 
     /**
@@ -372,6 +399,7 @@ final class RecordComparer
             foreach (['marriage', 'divorce'] as $event) {
                 $this->compareEvent($person, $event, $draft, $marriage, $partner);
             }
+            $this->findNewEvents($person, EventTypes::COUPLE, $draft, $this->tree->events[EventTypes::COUPLE][$this->uid] ?? []);
             foreach (['m_marriage_name', 'f_marriage_name'] as $field) {
                 $this->compareText($person, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
             }

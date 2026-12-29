@@ -16,6 +16,7 @@ use KBM\GyGedcom\Gedcom\GedcomVersion;
 use KBM\GyGedcom\Gedcom\GedcomWriter;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 use PHPUnit\Framework\TestCase;
 
@@ -157,6 +158,94 @@ final class GedcomExporterTest extends TestCase
             self::assertSame(['source' => 'Wikipedia', 's_comment' => "one\nhttps://a.de/1", 'source_link' => 'https://a.de/2'], $plan->sources['S7']->fields);
             self::assertSame([], $plan->withoutField);
         }
+    }
+
+    public function testEvents(): void
+    {
+        $text = $this->export($this->buildTreeWithEvents(), new ExportOptions(livingPeople: LivingPeople::Complete))->content;
+
+        $this->assertLines("1 EMIG\n2 TYPE by ship\n2 DATE FROM 1880 TO 1881\n2 PLAC Wadern", $text);
+        $this->assertLines("1 EMIG Y\n2 _TYPE emigration\n1 EMIG\n2 _TYPE move\n2 DATE 1882\n1 EVEN Infantry\n2 TYPE Militärdienst\n2 _TYPE military_service\n1 OCCU\n2 _TYPE profession", $text);
+        $this->assertLines("1 ENGA\n2 DATE 1869\n2 NOTE at home\n1 EVEN\n2 TYPE Partnership\n2 _TYPE other\n2 DATE 1868\n1 NOTE kirchlich", $text);
+        self::assertSame(12, $this->export($this->buildTreeWithEvents(), new ExportOptions(livingPeople: LivingPeople::Complete))->counts['events']);
+    }
+
+    public function testEventsOfLivingPeopleAreLeftOut(): void
+    {
+        $tree = $this->buildTree();
+        $events = [EventTypes::PERSON => [4 => [$this->buildEventRow('emigration', ['event_year' => 2010])]]];
+        $text = $this->export(new FamilyTree($tree->people, $tree->marriages, events: $events, eventTypes: TestEnvironment::eventTypes()), new ExportOptions())->content;
+
+        self::assertStringNotContainsString('EMIG', $text);
+    }
+
+    public function testEventsComeBack(): void
+    {
+        $tree = $this->buildTreeWithEvents();
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            foreach ([[$tree->events[EventTypes::PERSON][1], $plan->people['I1']], [$tree->events[EventTypes::COUPLE][5], $plan->marriages[0]]] as [$rows, $draft]) {
+                self::assertCount(count($rows), $draft->events);
+                foreach ($rows as $index => $row) {
+                    $event = $draft->events[$index];
+                    $expected = $row['event_type'] === 'removed' ? ['event_type' => 'other', 'event_name' => 'removed'] + $row : $row;
+                    foreach (array_diff_key($expected, ['event_location' => '', 'event_source' => '']) as $field => $value) {
+                        self::assertSame((string)$value, (string)($event->fields[$field] ?? (is_int($value) ? 0 : '')), $index . ' ' . $field);
+                    }
+                    self::assertSame($row['event_location'] === '', $event->getKey('event_location') === '');
+                    self::assertSame($row['event_source'] === '', $event->getKey('event_source') === '');
+                }
+            }
+            // The fields of the person stay as they were.
+            self::assertSame(['Magd'], $plan->people['I1']->references['profession']['keys']);
+            self::assertCount(1, $plan->people['I1']->references['life_location']['keys']);
+            self::assertArrayNotHasKey('education', $plan->people['I1']->fields);
+            self::assertSame(1870, $plan->marriages[0]->fields['marriage_year']);
+        }
+    }
+
+    private function buildTreeWithEvents(): FamilyTree
+    {
+        $tree = $this->buildTree();
+        $events = [
+            EventTypes::PERSON => [1 => [
+                $this->buildEventRow('emigration', ['event_text' => 'by ship', 'event_year' => 1880, 'event_precision' => 7, 'event_year_two' => 1881, 'event_location' => '4', 'event_source' => '7']),
+                $this->buildEventRow('emigration'),
+                $this->buildEventRow('move', ['event_year' => 1882]),
+                $this->buildEventRow('military_service', ['event_text' => 'Infantry']),
+                $this->buildEventRow('profession'),
+                $this->buildEventRow('education', ['event_text' => 'School', 'event_month' => 5, 'event_day' => 1]),
+                $this->buildEventRow('residence', ['event_text' => 'with parents', 'event_location' => '4']),
+                $this->buildEventRow('hunt', ['event_text' => 'Deer', 'event_year' => 1890, 'comment' => "one\ntwo"]),
+                $this->buildEventRow('wrong', ['event_year' => 1891]),
+                $this->buildEventRow('removed', ['event_text' => 'text', 'event_year' => 1892]),
+            ]],
+            EventTypes::COUPLE => [5 => [
+                $this->buildEventRow('engagement', ['event_year' => 1869, 'comment' => 'at home']),
+                $this->buildEventRow('other', ['event_name' => 'Partnership', 'event_year' => 1868]),
+            ]],
+        ];
+
+        return new FamilyTree(
+            $tree->people,
+            $tree->marriages,
+            $tree->relations,
+            $tree->locations,
+            $tree->sources,
+            $tree->names,
+            $tree->links,
+            events: $events,
+            eventTypes: TestEnvironment::eventTypes()
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function buildEventRow(string $type, array $values = []): array
+    {
+        return [...['event_type' => $type, 'event_name' => '', 'event_text' => '', 'comment' => ''], ...$this->event('event'), ...$values];
     }
 
     public function testOnlyNamesOfLivingPeople(): void

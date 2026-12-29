@@ -26,6 +26,7 @@ final class FamilyTree
      * @param array<int, list<Photo>> $photos Photos and other files by person, also of hidden people
      * @param array<int, PhotoFile> $files
      * @param array<string, array<int, NameDetails>> $nameDetails Long and short form and comment of the names, by table and uid
+     * @param array<string, array<int, list<Row>>> $events Events in their order, by EventTypes::PERSON or COUPLE and the uid of the person or marriage
      */
     public function __construct(
         public readonly array $people,
@@ -38,7 +39,9 @@ final class FamilyTree
         public readonly int $hiddenPeople = 0,
         public readonly array $photos = [],
         public readonly array $files = [],
-        public readonly array $nameDetails = []
+        public readonly array $nameDetails = [],
+        public readonly array $events = [],
+        public readonly EventTypes $eventTypes = new EventTypes()
     ) {
     }
 

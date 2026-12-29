@@ -76,7 +76,9 @@ final class MergePlanner
     {
         $references = [];
         foreach ([...$additions->people, ...$additions->marriages] as $draft) {
-            array_push($references, ...array_values($draft->references));
+            foreach ([$draft, ...$draft->events] as $record) {
+                array_push($references, ...array_values($record->references));
+            }
         }
         foreach ($updates as $change) {
             $reference = $change->draft?->references[$change->field] ?? null;

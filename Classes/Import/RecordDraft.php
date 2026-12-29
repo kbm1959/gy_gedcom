@@ -18,6 +18,9 @@ final class RecordDraft
     /** @var array<string, int> Position in the list of partners by field of the person, if the file contains it */
     public array $positions = [];
 
+    /** @var list<RecordDraft> Events of the person or marriage in their order */
+    public array $events = [];
+
     public function refer(string $field, string $table, string $key): void
     {
         $this->references[$field] ??= ['table' => $table, 'keys' => []];

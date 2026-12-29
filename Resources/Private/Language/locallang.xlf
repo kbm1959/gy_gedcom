@@ -63,6 +63,9 @@
 			<trans-unit id="count.families" resname="count.families">
 				<source>Families</source>
 			</trans-unit>
+			<trans-unit id="count.events" resname="count.events">
+				<source>Events</source>
+			</trans-unit>
 			<trans-unit id="count.places" resname="count.places">
 				<source>Places</source>
 			</trans-unit>
@@ -384,6 +387,9 @@
 			<trans-unit id="table.marriage" resname="table.marriage">
 				<source>Marriages and partners</source>
 			</trans-unit>
+			<trans-unit id="table.event" resname="table.event">
+				<source>Events</source>
+			</trans-unit>
 			<trans-unit id="table.furtherrelation" resname="table.furtherrelation">
 				<source>Further relations</source>
 			</trans-unit>
@@ -476,6 +482,9 @@
 			</trans-unit>
 			<trans-unit id="error.photoFolder" resname="error.photoFolder">
 				<source>Nothing was saved. The folder "%s" for the photos is not valid, or you may not save files there.</source>
+			</trans-unit>
+			<trans-unit id="message.eventNotMerged" resname="message.eventNotMerged">
+				<source>Events of known people and couples can not be merged yet. Please add them by hand if you need them</source>
 			</trans-unit>
 			<trans-unit id="message.mediaNotInFile" resname="message.mediaNotInFile">
 				<source>Photos and other files. They are not part of a GEDCOM file. To import them, select a ZIP file with the GEDCOM file and the photos.</source>

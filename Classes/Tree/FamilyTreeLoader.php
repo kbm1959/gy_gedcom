@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Tree;
 
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
@@ -36,23 +37,25 @@ final class FamilyTreeLoader
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,
-        private readonly PhotoLoader $photoLoader
+        private readonly PhotoLoader $photoLoader,
+        private readonly EventTypeLoader $eventTypeLoader
     ) {
     }
 
     /**
      * @param non-empty-list<int> $folders
-     * @param bool $withHidden Whether hidden people, marriages, relations and photos are included
+     * @param bool $withHidden Whether hidden people, marriages, relations, events and photos are included
      */
     public function load(array $folders, bool $withHidden = false): FamilyTree
     {
         $people = $this->loadPeople($folders, $withHidden);
+        $marriages = $this->loadBetweenPeople('marriage', 'self', 'spouse', $people, $withHidden);
         $names = array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS)));
         ['photos' => $photos, 'files' => $files] = $this->photoLoader->load($folders, $withHidden);
 
         return new FamilyTree(
             $people,
-            $this->loadBetweenPeople('marriage', 'self', 'spouse', $people, $withHidden),
+            $marriages,
             $this->loadBetweenPeople('furtherrelation', 'rself', 'relation', $people, $withHidden),
             $this->loadLocations(),
             $this->loadSources(),
@@ -61,7 +64,9 @@ final class FamilyTreeLoader
             $this->countAll($folders) - count($people),
             $photos,
             $files,
-            $names
+            $names,
+            $this->loadEvents($people, $marriages, $withHidden),
+            $this->eventTypeLoader->load($folders[0])
         );
     }
 
@@ -117,6 +122,38 @@ final class FamilyTreeLoader
             $this->fetch($queryBuilder),
             static fn (array $row): bool => isset($people[FamilyTree::getUid($row[$fieldOne])], $people[FamilyTree::getUid($row[$fieldTwo])])
         );
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $people
+     * @param array<int, array<string, mixed>> $marriages
+     * @return array<string, array<int, list<array<string, mixed>>>>
+     */
+    private function loadEvents(array $people, array $marriages, bool $withHidden): array
+    {
+        $queryBuilder = $this->createQueryBuilder('event', $withHidden);
+        $queryBuilder
+            ->select('*')
+            ->from(self::PREFIX . 'event')
+            ->where($queryBuilder->expr()->in('sys_language_uid', [0, -1]))
+            ->orderBy('sorting')
+            ->addOrderBy('uid');
+        try {
+            $rows = $this->fetch($queryBuilder);
+        } catch (TableNotFoundException) {
+            // The database was not updated yet, so there are no events.
+            return [];
+        }
+        $events = [];
+        foreach ($rows as $row) {
+            foreach ([EventTypes::PERSON => [(int)$row['person'], $people], EventTypes::COUPLE => [(int)$row['marriage'], $marriages]] as $kind => [$owner, $owners]) {
+                if (isset($owners[$owner])) {
+                    $events[$kind][$owner][] = $row;
+                }
+            }
+        }
+
+        return $events;
     }
 
     /**

@@ -53,11 +53,13 @@ final class ImportWriter
         ],
         'marriage' => ['m_marriage_name', 'f_marriage_name', 'marriage_location', 'marriage_source', 'divorce_location', 'divorce_source', 'self', 'spouse'],
         'furtherrelation' => ['rself', 'relation'],
+        'event' => ['event_location', 'event_source'],
     ];
     private const TEXT_FIELDS = [
         'person' => ['nickname', 'death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
         'marriage' => ['m_comment'],
         'furtherrelation' => ['r_comment'],
+        'event' => ['comment'],
         'location' => ['lo_comment', 'location_link', 'latitude', 'longitude'],
         'source' => ['s_comment', 'source_link'],
     ];
@@ -82,8 +84,9 @@ final class ImportWriter
      */
     public function findMissingPermissions(ImportPlan $plan, BackendUserAuthentication $user): array
     {
-        $fields = ['person' => [], 'marriage' => [], 'furtherrelation' => [], 'location' => [], 'source' => []];
-        foreach (['person' => $plan->people, 'marriage' => $plan->marriages, 'furtherrelation' => $plan->relations, 'location' => $plan->places, 'source' => $plan->sources] as $table => $drafts) {
+        $events = array_merge(...array_map(static fn (RecordDraft $draft): array => $draft->events, [...array_values($plan->people), ...$plan->marriages]));
+        $fields = ['person' => [], 'marriage' => [], 'event' => [], 'furtherrelation' => [], 'location' => [], 'source' => []];
+        foreach (['person' => $plan->people, 'marriage' => $plan->marriages, 'event' => $events, 'furtherrelation' => $plan->relations, 'location' => $plan->places, 'source' => $plan->sources] as $table => $drafts) {
             foreach ($drafts as $draft) {
                 $used = array_filter($draft->fields, static fn (int|string $value): bool => $value !== '' && $value !== 0);
                 $fields[$table] += array_fill_keys([...array_keys($used), ...array_keys($draft->references)], true);
@@ -157,6 +160,8 @@ final class ImportWriter
         $this->writePeople($plan, $folder, $unknown, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
+        $this->writeEvents('person', $plan->people, $dataFolder);
+        $this->writeEvents('marriage', $plan->marriages, $dataFolder);
 
         return $this->created;
     }
@@ -363,11 +368,28 @@ final class ImportWriter
     }
 
     /**
+     * @param string $table Table of the people or marriages the events belong to, also the field of the event
+     * @param array<int|string, RecordDraft> $owners
+     */
+    private function writeEvents(string $table, array $owners, int $dataFolder): void
+    {
+        foreach ($owners as $id => $owner) {
+            foreach ($owner->events as $index => $event) {
+                $row = [$table => $this->created[$table][$id], 'sorting' => $index + 1];
+                $this->create('event', $dataFolder, $table . ':' . $id . ':' . $index, $this->buildRow('event', $event) + $row);
+            }
+        }
+    }
+
+    /**
      * @return array<string, int|string>
      */
     private function buildRow(string $table, RecordDraft $draft): array
     {
         $row = [...array_fill_keys(self::REFERENCE_FIELDS[$table], ''), ...$draft->fields];
+        if ($draft->events !== []) {
+            $row['events'] = count($draft->events);
+        }
         foreach (self::REFERENCE_FIELDS[$table] as $field) {
             $row[$field] = implode(',', $this->resolve($draft, $field));
         }

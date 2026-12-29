@@ -28,7 +28,7 @@ missing. Nothing is changed in the family tree.
   values and the folder belongs to none of them, the highest value). It can be changed for a single export. If the year of birth is unknown, it is estimated from relatives.
   If this is not possible, the person counts as living.
 - Phone numbers, email addresses and addresses of living people are only exported if this is selected.
-- Users need read access to the folder and to the tables of `genealogy` for people, marriages, further relations, places
+- Users need read access to the folder and to the tables of `genealogy` for people, marriages, further relations, events, places
   and sources.
 
 How the data is written:
@@ -56,6 +56,9 @@ How the data is written:
 | All fields of a place | one `_LOC` record per place with `_CITY`, `_REGION`, `_COUNTRY`, `_POST`, `MAP`, `NOTE` and `_LINK`. The records of the region and the country are linked as in the GEDCOM-L addendum. |
 | Region and country of a place | additionally `_REGION` and `_COUNTRY` below `PLAC`, with the local names of `static_info_tables`; `STAE` and `CTRY` in an address |
 | Zip code of a place | `_POST` below `PLAC`, in version 5.5.5 `_ZIP` |
+| Events of people and couples | the tag of the type (`tx_genealogy.eventTypes`, see the README of `genealogy`) with `DATE`, `PLAC`, `SOUR` and `NOTE`. The text is in `TYPE`, for a profession or an education in the line itself. |
+| Events whose type has no tag, or a tag with another meaning like `BIRT` | `EVEN` with the text in the line and the label as `TYPE`; for the type "Other" its own name |
+| Type of an event, if the tag alone is ambiguous | additionally `_TYPE` with the key of the type, for example `military_service` |
 | Photos and other files | `OBJE` records with `FILE`, `TITL` and `NOTE` (description), `_ALT` (alternative text) and `_TAKEN` (date) |
 | Specific source (text) | `SOUR` record with the text as title and `_USE text`, so the import does not create a source |
 | Link of a source | `_LINK`, and for other programs also the last line of `NOTE` |
@@ -82,12 +85,18 @@ Not exported: hidden records, sources, places and names that nobody uses.
 2. Select the destination and start the import. Administrators can create a new family tree; the import then creates a
    folder for the people and the folder "Data" below it. Everybody else needs an existing folder without people.
 
-The import saves the complete file or nothing.
+The import saves the complete file or nothing. After an update of `genealogy`, run "Analyze Database Structure" first: without the table for
+events, files with events can not be imported and no import can be undone.
 
 - Versions 5.5, 5.5.1 and 5.5.5, up to 10 MB (about 28,000 people)
 - Character sets UTF-8, UTF-16, ANSEL, ANSI (Windows), DOS and Macintosh. If the file names a wrong character set, the
   content decides and a message is shown.
-- Data without a field goes to the comment of the person or marriage, for example `Emigration: 1880, New York (GEDCOM: EMIG)`.
+- Data without a field goes to the comment of the person, marriage or event, for example `Religion, Date: 1880 (GEDCOM: RELI.DATE)`.
+- Events with a date, place or source become events of the person or the couple. Without them they go to the comment. The type is found
+  by the tag, for general events (`EVEN`, `FACT`) by the label or key of the type. Everything else gets the type "Other" with its name.
+  If the file is for an existing folder, the types of this folder count.
+- Profession, education and life location are still filled. If one of them has a date or source, there is an event in addition (for
+  the profession and education also if it has a place).
 - Files of this extension contain region and country separately, so both are restored exactly. In other files, they are
   recognized by their names at the end of the place.
 - States of the USA and Canada are also recognized by their code ("Dallas, TX", "Hyannis Port, Mass."), if the file clearly contains
@@ -97,7 +106,7 @@ The import saves the complete file or nothing.
 - "1951/1952" becomes "between 1951 and 1952". With a day or month from January to March, it is the old way to count the
   beginning of the year; then the first year is used.
 - "DIV N" and "MARR N" mean that the couple is not divorced or not married.
-- A cremation fills the fields of the burial if the file contains no burial. The comment tells that it was a cremation.
+- A cremation is an event. Only if there is no type with the tag `CREM`, it fills the fields of a missing burial.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
 - Names, places and sources that already exist in the data folder are used again.
@@ -166,6 +175,11 @@ The points are at the beginning of `PersonMatcher`, the variants of given names 
   unless you tick it.
 - New texts are added below the existing comment, with the name of the file and the date.
 - Nothing is deleted because it is missing in the file. Other parents are always your decision.
+
+### Events
+
+New people and new couples get their events. Events of people and couples who already exist are not added yet: the page and the report
+of the merge list them.
 
 ### Photos
 

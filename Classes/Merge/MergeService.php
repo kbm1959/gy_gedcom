@@ -55,7 +55,7 @@ final class MergeService
      */
     public function prepare(ImportFile $file, array $folders, Decisions $decisions): ?MergeDraft
     {
-        ['document' => $document, 'plan' => $plan, 'result' => $result] = $this->importService->check($file);
+        ['document' => $document, 'plan' => $plan, 'result' => $result] = $this->importService->check($file, $folders[0]);
         if (!$result->isImportable()) {
             return null;
         }

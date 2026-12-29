@@ -15,6 +15,7 @@ use KBM\GyGedcom\Gedcom\TextDecoder;
 use KBM\GyGedcom\Import\CountryList;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportPlanBuilder;
+use KBM\GyGedcom\Tree\EventTypes;
 
 /**
  * Creates the objects needed by several tests
@@ -34,7 +35,28 @@ final class TestEnvironment
         return self::parse("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n" . $records . "\n0 TRLR");
     }
 
-    public static function plan(GedcomDocument $document): ImportPlan
+    /**
+     * Some of the types every family tree has, and types a user added
+     */
+    public static function eventTypes(): EventTypes
+    {
+        $build = static fn (array $types): array => array_map(
+            static fn (array $type): array => ['label' => $type[0], 'gedcom' => $type[1], 'isDisabled' => $type[2] ?? false],
+            $types
+        );
+
+        return new EventTypes([
+            EventTypes::PERSON => $build([
+                'old_emigration' => ['Old emigration', 'EMIG', true], 'emigration' => ['Emigration', 'EMIG'], 'move' => ['Move', 'EMIG'],
+                'military_service' => ['Militärdienst', ''], 'graduation' => ['Graduation', 'GRAD'], 'cremation' => ['Cremation', 'CREM'],
+                'residence' => ['Residence', 'RESI'], 'profession' => ['Profession', 'OCCU'], 'education' => ['Education', 'EDUC'],
+                'hunt' => ['Hunt', '_HUNT'], 'wrong' => ['Wrong tag', 'BIRT'], 'other' => ['Other', ''],
+            ]),
+            EventTypes::COUPLE => $build(['engagement' => ['Engagement', 'ENGA'], 'separation' => ['Separation', ''], 'other' => ['Other', '']]),
+        ]);
+    }
+
+    public static function plan(GedcomDocument $document, ?EventTypes $eventTypes = null): ImportPlan
     {
         $countries = new CountryList(
             ['deutschland' => 54, 'germany' => 54, 'united states of america' => 220, 'usa' => 220, 'gbr' => 74, 'georgia' => 77],
@@ -45,7 +67,7 @@ final class TestEnvironment
         );
         $labels = ['EMIG' => 'Emigration', 'BIRT' => 'Birth', 'SOUR' => 'Source', 'PAGE' => 'Page', 'NAME' => 'Name', 'NICK' => 'Nickname', 'DEAT' => 'Death', 'DATE' => 'Date'];
 
-        return (new ImportPlanBuilder(new DateParser(), new DateFormatter()))->build($document, $countries, static fn (string $tag): string => $labels[$tag] ?? '');
+        return (new ImportPlanBuilder(new DateParser(), new DateFormatter()))->build($document, $countries, static fn (string $tag): string => $labels[$tag] ?? '', $eventTypes ?? self::eventTypes());
     }
 
     public static function check(GedcomDocument $document): CheckResult

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Tests\Unit\Merge;
 
 use KBM\GyGedcom\Gedcom\DateFormatter;
+use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Merge\Change;
 use KBM\GyGedcom\Merge\MatchResult;
 use KBM\GyGedcom\Merge\NameComparer;
@@ -12,6 +13,7 @@ use KBM\GyGedcom\Merge\PersonDescriber;
 use KBM\GyGedcom\Merge\PersonMatch;
 use KBM\GyGedcom\Merge\RecordComparer;
 use KBM\GyGedcom\Tests\Unit\TestEnvironment;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 use PHPUnit\Framework\TestCase;
 
@@ -56,6 +58,14 @@ final class RecordComparerTest extends TestCase
         ], $result['changes']);
     }
 
+    public function testNewEventsAreReported(): void
+    {
+        $result = $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n1 EMIG\n2 TYPE by ship\n2 DATE 1880\n1 EMIG\n2 DATE 1890\n2 PLAC Trier\n1 EVEN\n2 TYPE Arrival\n2 DATE 1891");
+
+        self::assertSame([], $result['changes']);
+        self::assertSame(['eventNotMerged Anna Eisen: Emigration – 1890, Trier', 'eventNotMerged Anna Eisen: Arrival – 1891'], $result['messages']);
+    }
+
     public function testDeceasedIsOnlyAddedWithoutYear(): void
     {
         // The year of death of the person is already known.
@@ -93,7 +103,7 @@ final class RecordComparerTest extends TestCase
     /**
      * @param list<string> $new
      * @param array<string, int> $matches
-     * @return array{changes:list<string>, otherChanges:list<string>, newMarriages:int}
+     * @return array{messages:list<string>, changes:list<string>, otherChanges:list<string>, newMarriages:int}
      */
     private function compare(string $records, array $new = [], array $matches = []): array
     {
@@ -114,7 +124,9 @@ final class RecordComparerTest extends TestCase
             [5 => ['uid' => 5, 'city' => 'Wadern', 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
             [],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
-            ['first_name' => [1 => [1], 2 => [2]]]
+            ['first_name' => [1 => [1], 2 => [2]]],
+            events: [EventTypes::PERSON => [1 => [['event_type' => 'emigration', 'event_name' => '', 'event_text' => 'By ship', 'event_year' => 1880]]]],
+            eventTypes: TestEnvironment::eventTypes()
         );
         $certain = array_map(static fn (int $uid): PersonMatch => new PersonMatch('A', $uid, 20.0, [], []), ['A' => 1] + $matches);
         $comparer = new RecordComparer(new NameComparer(), new PersonDescriber(new DateFormatter()));
@@ -124,6 +136,6 @@ final class RecordComparerTest extends TestCase
             $changes
         );
 
-        return ['changes' => $toText($result->changes['A']), 'otherChanges' => $toText($result->changes['B'] ?? []), 'newMarriages' => count($result->newMarriages)];
+        return ['messages' => array_map(static fn (Message $message): string => $message->key . ' ' . $message->detail, $result->messages), 'changes' => $toText($result->changes['A']), 'otherChanges' => $toText($result->changes['B'] ?? []), 'newMarriages' => count($result->newMarriages)];
     }
 }

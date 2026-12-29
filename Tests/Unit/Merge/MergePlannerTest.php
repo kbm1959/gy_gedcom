@@ -39,6 +39,16 @@ final class MergePlannerTest extends TestCase
         self::assertSame(['A' => 3], $plan->positions['marriage']);
     }
 
+    public function testNewPeopleKeepTheirEvents(): void
+    {
+        $file = TestEnvironment::plan(TestEnvironment::parseRecords("0 @N@ INDI\n1 NAME Eva /Neu/\n1 EMIG\n2 DATE 1880\n2 PLAC Boston\n2 SOUR List"));
+        $additions = $this->plan($file, [], ['N'], [], [])->additions;
+
+        self::assertCount(1, $additions->people['N']->events);
+        self::assertSame(['Boston'], array_column(array_column($additions->places, 'fields'), 'city'));
+        self::assertSame(['List'], array_column(array_column($additions->sources, 'fields'), 'source'));
+    }
+
     public function testChanges(): void
     {
         $file = $this->createFile();

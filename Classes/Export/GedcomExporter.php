@@ -11,6 +11,8 @@ use KBM\GyGedcom\Gedcom\GedcomDate;
 use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\GedcomVersion;
 use KBM\GyGedcom\Gedcom\GedcomWriter;
+use KBM\GyGedcom\Import\ImportPlanBuilder;
+use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 
 /**
@@ -29,6 +31,7 @@ use KBM\GyGedcom\Tree\FamilyTree;
  * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession.
  * Some lines are only there if the normal line is ambiguous: _GIVN, _NPFX and _NSFX are the single parts of a name, _DATE the
  * fields of a date, _SEX the sex, _SORT the position in the list of partners, and _PARENT the text about a foster parent.
+ * Below an event, _TYPE is the key of its type in genealogy.
  */
 final class GedcomExporter
 {
@@ -48,6 +51,10 @@ final class GedcomExporter
         'denomination' => 'denomination',
         'profession' => 'profession',
     ];
+    /** Tags of a person that also contain the profession, the education and the life locations, which are no events */
+    public const FIELD_TAGS = ['OCCU', 'EDUC', 'RESI'];
+    /** Tags whose line contains a text. For all others, the standard allows only the letter "Y" there. */
+    public const TEXT_TAGS = [EventTypes::GENERAL_TAG, 'FACT', 'OCCU', 'EDUC', 'CAST', 'DSCR', 'IDNO', 'NATI', 'NCHI', 'NMR', 'PROP', 'SSN'];
     private const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'svg'];
 
     private FamilyTree $tree;
@@ -72,6 +79,7 @@ final class GedcomExporter
     private array $files = [];
     /** @var array<int, true> Files that also belong to somebody whose data is not exported completely */
     private array $protectedFiles = [];
+    private int $eventCount = 0;
     /** @var array<string, array{count:int, examples:list<string>}> */
     private array $remarks = [];
 
@@ -89,6 +97,7 @@ final class GedcomExporter
         $this->tree = $tree;
         $this->options = $options;
         $this->sources = $this->sourceTexts = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
+        $this->eventCount = 0;
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
@@ -128,6 +137,7 @@ final class GedcomExporter
             [
                 'people' => count($personRecords),
                 'families' => count($familyRecords),
+                'events' => $this->eventCount,
                 'places' => count($this->usedLocations),
                 'sources' => count($this->sources),
                 'media' => count($this->files),
@@ -414,6 +424,43 @@ final class GedcomExporter
         $this->addText($record, 'RELI', $this->useNames('denomination', [FamilyTree::getUid($person['denomination'])])[0] ?? '');
         $this->addText($record, 'EDUC', $person['education']);
         $this->addResidences($record, $person);
+        $this->addEvents($record, EventTypes::PERSON, (int)$person['uid'], $label);
+    }
+
+    /**
+     * Adds everything that has no fields of its own, for example an emigration.
+     */
+    private function addEvents(GedcomNode $record, string $kind, int $uid, string $label): void
+    {
+        $types = $this->tree->eventTypes;
+        foreach ($this->tree->events[$kind][$uid] ?? [] as $event) {
+            $type = (string)$event['event_type'] ?: EventTypes::OTHER;
+            $tag = $types->getTag($kind, $type);
+            $text = $this->toLine((string)$event['event_text']);
+            $details = $this->buildEvent($tag, $event, 'event', $label)->children;
+            $isText = in_array($tag, self::TEXT_TAGS, true);
+            $isConfirmed = !$isText && array_filter($details, static fn (GedcomNode $node): bool => in_array($node->tag, ['DATE', 'PLAC'], true)) === [];
+
+            $node = $record->add($tag, $isText ? $text : ($isConfirmed ? 'Y' : ''));
+            if ($tag === EventTypes::GENERAL_TAG) {
+                $name = $type === EventTypes::OTHER ? $this->toLine((string)$event['event_name']) : '';
+                $node->add('TYPE', $name ?: $types->getLabel($kind, $type));
+            } elseif (!$isText) {
+                $this->addText($node, 'TYPE', $text);
+            }
+            // Without it, the import could take the event for a field of the person or for another type.
+            if (
+                $details === []
+                || in_array($tag, [EventTypes::GENERAL_TAG, ...self::FIELD_TAGS], true)
+                || !in_array($tag, ImportPlanBuilder::EVENT_TAGS[$kind], true)
+                || $types->findByTag($kind, $tag) !== $type
+            ) {
+                $node->add('_TYPE', $type);
+            }
+            array_push($node->children, ...$details);
+            $this->addText($node, 'NOTE', $event['comment']);
+            $this->eventCount++;
+        }
     }
 
     /**
@@ -814,6 +861,7 @@ final class GedcomExporter
                 $record->children[] = $node;
             }
         }
+        $this->addEvents($record, EventTypes::COUPLE, (int)$marriage['uid'], $label);
         $this->addText($record, 'NOTE', $marriage['m_comment']);
     }
 
