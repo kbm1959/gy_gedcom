@@ -100,6 +100,7 @@ new fields of a source, the table for source details and the source of the name 
 - Versions 5.5, 5.5.1 and 5.5.5, up to 10 MB (about 28,000 people)
 - Character sets UTF-8, UTF-16, ANSEL, ANSI (Windows), DOS and Macintosh. If the file names a wrong character set, the
   content decides and a message is shown.
+- Sources that no person, family or event in the file refers to are listed in the messages. They are imported, but have no references.
 - Data without a field goes to the comment of the person, marriage or event, for example `Religion, Date: 1880 (GEDCOM: RELI.DATE)`.
 - Events with a date, place or source become events of the person or the couple. Without them they go to the comment. The type is found
   by the tag, for general events (`EVEN`, `FACT`) by the label or key of the type. Everything else gets the type "Other" with its name.

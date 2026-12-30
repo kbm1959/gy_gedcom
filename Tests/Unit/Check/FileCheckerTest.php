@@ -62,6 +62,10 @@ final class FileCheckerTest extends TestCase
             [],
         ];
         yield 'missing record' => ["0 @1@ INDI\n1 FAMS @F@\n1 SOUR @S1@", ['missingRecord' => 2]];
+        yield 'sources without references' => [
+            "0 @1@ INDI\n1 BIRT\n2 SOUR @S1@\n0 @S1@ SOUR\n1 TITL Used\n0 @S2@ SOUR\n1 TITL Not used\n0 @S3@ SOUR\n1 TITL Only a text\n1 _USE text",
+            ['unusedSource' => 1],
+        ];
         yield 'links on one side only' => ["0 @1@ INDI\n0 @2@ INDI\n1 FAMC @F@\n0 @F@ FAM\n1 HUSB @1@", ['oneSidedLink' => 2]];
         yield 'foster child of a same-sex couple' => [
             "0 @1@ INDI\n1 SEX M\n1 FAMS @F@\n0 @2@ INDI\n1 SEX M\n1 FAMS @F@\n0 @3@ INDI\n1 FAMC @F@\n2 PEDI foster\n0 @F@ FAM\n1 HUSB @1@\n1 WIFE @2@\n1 CHIL @3@",

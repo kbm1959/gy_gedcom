@@ -510,6 +510,9 @@
 			<trans-unit id="message.mediaOfSource" resname="message.mediaOfSource">
 				<source>Photos of sources. Genealogy has no field for them, so they are not imported.</source>
 			</trans-unit>
+			<trans-unit id="message.unusedSource" resname="message.unusedSource">
+				<source>Sources that no person, family or event in the file refers to</source>
+			</trans-unit>
 			<trans-unit id="message.mediaWithoutFile" resname="message.mediaWithoutFile">
 				<source>Photos without a file name. They are not imported.</source>
 			</trans-unit>

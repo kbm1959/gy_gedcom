@@ -92,7 +92,7 @@ final class ImportPlanBuilder
         $this->withStateCodes = $countries->usesStateCodes($this->findEndsOfPlaces($document->records));
 
         foreach ($document->getRecords('SOUR') as $source) {
-            if (!$this->isOnlyText($source)) {
+            if (!self::isOnlyText($source)) {
                 $this->addSourceRecord($source);
             }
         }
@@ -332,7 +332,7 @@ final class ImportPlanBuilder
     /**
      * Returns whether the source stands for a text at people, see the export. Another program may have added data to it.
      */
-    private function isOnlyText(GedcomNode $source): bool
+    public static function isOnlyText(GedcomNode $source): bool
     {
         return $source->getValue('_USE') === 'text'
             && array_diff(array_map(static fn (GedcomNode $node): string => $node->tag, $source->children), ['TITL', '_USE', ...self::IGNORED]) === [];

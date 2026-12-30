@@ -33,10 +33,12 @@ final class FileChecker
 
     /** @var array<string, array{count:int, examples:list<array{line:int, detail:string}>}> */
     private array $messages = [];
+    /** @var array<string, true> Identifiers of the sources something in the file refers to */
+    private array $usedSources = [];
 
     public function check(GedcomDocument $document, ImportPlan $plan): CheckResult
     {
-        $this->messages = [];
+        $this->messages = $this->usedSources = [];
         foreach ([...$document->messages, ...$plan->messages] as $message) {
             $this->addMessage($message);
         }
@@ -50,6 +52,7 @@ final class FileChecker
             }
             $this->checkReferences($document, $record);
         }
+        $this->checkSources($document);
         $this->checkFamilies($document);
         $this->checkAncestors($document);
 
@@ -92,7 +95,23 @@ final class FileChecker
             if ($recordType !== null && $node->pointer !== '' && $document->find($node->pointer, $recordType) === null) {
                 $this->addMessage(new Message('missingRecord', $node->line, $node->tag . ' @' . $node->pointer . '@'));
             }
+            if ($recordType === 'SOUR' && $node->pointer !== '') {
+                $this->usedSources[$node->pointer] = true;
+            }
             $this->checkReferences($document, $node);
+        }
+    }
+
+    /**
+     * Some programs write a list of sources without saying what they belong to.
+     */
+    private function checkSources(GedcomDocument $document): void
+    {
+        foreach ($document->getRecords('SOUR') as $source) {
+            if (!isset($this->usedSources[$source->id]) && !ImportPlanBuilder::isOnlyText($source)) {
+                $title = $source->getValue('TITL') ?: $source->getValue('ABBR') ?: '@' . $source->id . '@';
+                $this->addMessage(new Message('unusedSource', $source->line, $this->shorten($title)));
+            }
         }
     }
 
