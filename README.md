@@ -41,6 +41,7 @@ How the data is written:
 | Title of nobility (check box in the title record) | `TITL` at the person, not part of the name |
 | Name, title or name addition that contains the separator ("Anna Maria" as one given name) | additionally every part as `_GIVN`, `_NPFX` or `_NSFX` |
 | Long form, short form and comment of names, titles, name additions, denominations and professions | records `_TERM` with `TYPE`, `NAME`, `_LONG`, `_SHORT` and `NOTE`, only if there is something to tell |
+| Source with the further explanation of a surname, given name or place | `SOUR` in the `_TERM` or `_LOC` record. Names and places that already exist keep their own source. |
 | "between" or "timespan" without a second date | `ABT` or `FROM` |
 | Date that `DATE` can not express exactly, for example without a year | additionally `_DATE` with precision, first and second date |
 | Deceased, year unknown | `DEAT Y` |

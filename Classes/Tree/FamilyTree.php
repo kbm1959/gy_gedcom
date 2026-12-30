@@ -10,7 +10,7 @@ namespace KBM\GyGedcom\Tree;
  * @phpstan-type Row array<string, mixed>
  * @phpstan-import-type Photo from PhotoLoader
  * @phpstan-import-type PhotoFile from PhotoLoader
- * @phpstan-type NameDetails array{long:string, short:string, comment:string, isNobility:bool}
+ * @phpstan-type NameDetails array{long:string, short:string, comment:string, isNobility:bool, source?:int}
  */
 final class FamilyTree
 {
@@ -25,7 +25,7 @@ final class FamilyTree
      * @param int $hiddenPeople Number of people who are hidden and therefore missing
      * @param array<int, list<Photo>> $photos Photos and other files by person, also of hidden people
      * @param array<int, PhotoFile> $files
-     * @param array<string, array<int, NameDetails>> $nameDetails Long and short form and comment of the names, by table and uid
+     * @param array<string, array<int, NameDetails>> $nameDetails Long and short form, comment and source of the names, by table and uid
      * @param array<string, array<int, list<Row>>> $events Events in their order, by EventTypes::PERSON or COUPLE and the uid of the person or marriage
      * @param array<int, list<Row>> $furtherNames Further names in their order by person
      * @param array<string, array<int, list<Row>>> $sourceDetails Source details in their order, by table and uid of the record they belong to

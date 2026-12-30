@@ -641,6 +641,41 @@ final class GedcomExporterTest extends TestCase
         self::assertSame('', $person->fields['comment'] ?? '');
     }
 
+    public function testNamesAndPlacesKeepTheirSource(): void
+    {
+        $tree = new FamilyTree(
+            [1 => $this->person(1, ['death_year' => 1900, 'birth_name' => '1', 'birth_location' => '7'])],
+            [],
+            locations: [7 => ['uid' => 7, 'city' => 'Trier', 'zip' => 0, 'latitude' => '', 'longitude' => '', 'lo_comment' => '', 'location_link' => '', 'country_name' => 'Deutschland', 'region_name' => '', 'lo_source' => '4']],
+            sources: [
+                3 => ['uid' => 3, 'source' => 'Explanation of a name', 's_comment' => 'Long text', 'source_link' => ''],
+                4 => ['uid' => 4, 'source' => 'Explanation of a place', 's_comment' => '', 'source_link' => 'https://example.org/'],
+                5 => ['uid' => 5, 'source' => 'Not used', 's_comment' => '', 'source_link' => ''],
+            ],
+            names: ['surnames' => [1 => 'Eisen'], 'givennames' => [1 => 'Anna', 2 => 'Eva']],
+            links: ['first_name' => [1 => [1, 2]]],
+            nameDetails: [
+                'surnames' => [1 => ['long' => 'Eisen', 'short' => '', 'comment' => 'From Ida', 'isNobility' => false, 'source' => 3]],
+                // Only the source, and a source that does not exist any more
+                'givennames' => [
+                    1 => ['long' => 'Anna', 'short' => '', 'comment' => '', 'isNobility' => false, 'source' => 3],
+                    2 => ['long' => 'Eva', 'short' => '', 'comment' => '', 'isNobility' => false, 'source' => 99],
+                ],
+            ]
+        );
+        $plan = $this->exportAndRead($tree);
+        $place = $plan->places[$plan->people['I1']->getKey('birth_location')];
+
+        self::assertEqualsCanonicalizing(['S3', 'S4'], array_keys($plan->sources));
+        self::assertSame(['From Ida', 'S3'], [$plan->nameDetails['surnames']['Eisen']['comment'], $plan->nameDetails['surnames']['Eisen']['source']]);
+        self::assertSame('S3', $plan->nameDetails['givennames']['Anna']['source']);
+        self::assertArrayNotHasKey('source', $plan->nameDetails['givennames']['Eva'] ?? []);
+        self::assertSame('S4', $place->getKey('lo_source'));
+        self::assertSame('', $place->fields['lo_comment'] ?? '');
+        self::assertSame('Long text', $plan->sources['S3']->fields['s_comment']);
+        self::assertSame([], $plan->withoutField);
+    }
+
     public function testUnusualValuesComeBack(): void
     {
         $dates = [

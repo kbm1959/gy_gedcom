@@ -21,8 +21,8 @@ final class FamilyTreeLoader
 
     /** Column with the text, the other form of it and the comment, by table */
     private const NAME_COLUMNS = [
-        'surnames' => ['sn_name', null, 'sn_comment'],
-        'givennames' => ['gn_name', null, 'gn_comment'],
+        'surnames' => ['sn_name', null, 'sn_comment', 'sn_source'],
+        'givennames' => ['gn_name', null, 'gn_comment', 'gn_source'],
         'titles' => ['title_short', 'title_long', 'title_comment'],
         'namesuffixes' => ['name_suffix_short', 'name_suffix_long', 'name_suffix_comment'],
         'denomination' => ['long_title', 'short_title', 'd_comment'],
@@ -235,11 +235,11 @@ final class FamilyTreeLoader
     }
 
     /**
-     * @return array<int, array{uid:int, text:string, long:string, short:string, comment:string, isNobility:bool}>
+     * @return array<int, array{uid:int, text:string, long:string, short:string, comment:string, isNobility:bool, source:int}>
      */
     private function loadNames(string $table): array
     {
-        [$column, $otherColumn, $commentColumn] = self::NAME_COLUMNS[$table];
+        [$column, $otherColumn, $commentColumn, $sourceColumn] = self::NAME_COLUMNS[$table] + [3 => null];
         $names = [];
         $rows = $this->createQueryBuilder($table)->select('*')->from(self::PREFIX . $table)->executeQuery();
         while ($row = $rows->fetchAssociative()) {
@@ -254,6 +254,8 @@ final class FamilyTreeLoader
                 'short' => $isShort ? $text : $other,
                 'comment' => trim((string)$row[$commentColumn]),
                 'isNobility' => (bool)($row['is_nobility'] ?? false),
+                // The column is missing until the database is updated.
+                'source' => $sourceColumn === null ? 0 : FamilyTree::getUid($row[$sourceColumn] ?? ''),
             ];
         }
 

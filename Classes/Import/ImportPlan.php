@@ -17,7 +17,7 @@ final class ImportPlan
     public array $references = [];
     /** @var array<string, array<int|string, true>> Names, titles and other short texts by table */
     public array $names = [];
-    /** @var array<string, array<int|string, array{long?:string, short?:string, comment?:string, isNobility?:bool}>> Other fields of these names, if the file contains them */
+    /** @var array<string, array<int|string, array{long?:string, short?:string, comment?:string, isNobility?:bool, source?:string}>> Other fields of these names, if the file contains them. "source" is the key of a source. */
     public array $nameDetails = [];
     /** @var array<string, RecordDraft> */
     public array $places = [];

@@ -43,6 +43,9 @@ final class ImportUndo
             'event' => ['event_source'],
             'furthername' => ['name_source'],
             'sourcedetail' => ['source'],
+            'surnames' => ['sn_source'],
+            'givennames' => ['gn_source'],
+            'location' => ['lo_source'],
         ],
         'denomination' => ['person' => ['denomination']],
         'profession' => ['person' => ['profession']],
@@ -237,6 +240,8 @@ final class ImportUndo
             $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
 
             $sharedTables = array_intersect_key($records, self::SHARED_TABLES + self::LINK_TABLES);
+            // Names and places refer to sources, so these are the last ones.
+            uksort($sharedTables, static fn (string $first, string $second): int => ($first === 'source') <=> ($second === 'source'));
             foreach ($sharedTables as $table => $uids) {
                 $this->delete(self::PREFIX . $table, 'uid', array_values(array_diff($uids, $this->findUsed($table))));
             }
@@ -319,7 +324,7 @@ final class ImportUndo
     }
 
     /**
-     * Returns the records of a table that are still used by people, marriages, events, further names or source details in any folder.
+     * Returns the records of a table that are still used by people, marriages, events, further names, source details, names or places in any folder.
      *
      * @return list<int>
      */

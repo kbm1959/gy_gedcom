@@ -185,6 +185,11 @@ final class MergePlanner
                     'source' => $additions->sources[$key] = $plan->sources[$key],
                     default => $additions->names[$table][$key] = true,
                 };
+                // Names and places can have a source, too.
+                $source = $table === 'location' ? $plan->places[$key]->getKey('lo_source') : $plan->nameDetails[$table][$key]['source'] ?? '';
+                if ($source !== '') {
+                    $additions->sources[$source] = $plan->sources[$source];
+                }
                 if (isset($plan->nameDetails[$table][$key])) {
                     $additions->nameDetails[$table][$key] = $plan->nameDetails[$table][$key];
                 }

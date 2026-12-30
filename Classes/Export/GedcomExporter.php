@@ -128,6 +128,8 @@ final class GedcomExporter
             }
         }
         $personRecords = $this->buildPeople($relations);
+        // Before the sources are read, because names can have sources, too.
+        $terms = $this->buildTerms();
 
         $records = [
             $this->buildHeader($now, $fileName),
@@ -139,7 +141,7 @@ final class GedcomExporter
             ...array_values($this->photoRecords),
             ...array_values($this->usedLocations),
             ...array_values($this->areas),
-            ...$this->buildTerms(),
+            ...$terms,
         ];
         if ($tree->hiddenPeople > 0) {
             $this->remarks['hidden'] = ['count' => $tree->hiddenPeople, 'examples' => []];
@@ -399,15 +401,16 @@ final class GedcomExporter
                     continue;
                 }
                 $text = $this->toLine($this->tree->names[$table][$uid]);
-                ['long' => $long, 'short' => $short, 'comment' => $comment] = $details;
+                ['long' => $long, 'short' => $short, 'comment' => $comment, 'source' => $source] = $details + ['source' => 0];
                 // This is what the import would create without the record.
                 $isDefault = $long === $text && $short === (in_array($table, ['titles', 'namesuffixes'], true) ? $text : '');
-                if ($comment === '' && $isDefault) {
+                if ($comment === '' && $source === 0 && $isDefault) {
                     continue;
                 }
                 // The same text may exist several times.
-                $terms[$table . '|' . $text] ??= ['type' => self::TERMS[$table], 'text' => $text, 'long' => $long, 'short' => $short, 'comments' => []];
+                $terms[$table . '|' . $text] ??= ['type' => self::TERMS[$table], 'text' => $text, 'long' => $long, 'short' => $short, 'comments' => [], 'sources' => []];
                 $terms[$table . '|' . $text]['comments'][$comment] = $comment;
+                $terms[$table . '|' . $text]['sources'][$source] = $source;
             }
         }
 
@@ -419,6 +422,9 @@ final class GedcomExporter
             $this->addText($record, '_LONG', $term['long']);
             $this->addText($record, '_SHORT', $term['short']);
             $this->addText($record, 'NOTE', $this->join("\n", ...array_values($term['comments'])));
+            foreach (array_filter($term['sources']) as $source) {
+                $this->addSource($record, $source);
+            }
         }
 
         return $records;
@@ -607,6 +613,8 @@ final class GedcomExporter
         $this->addText($record, '_COUNTRY', $location['country_name']);
         $this->addText($record, 'NOTE', $location['lo_comment']);
         $this->addText($record, '_LINK', $location['location_link']);
+        // The column is missing until the database is updated.
+        $this->addSource($record, FamilyTree::getUid($location['lo_source'] ?? ''));
         if (trim((string)$location['city']) !== '') {
             $this->addArea($record, (string)$location['region_name'], (string)$location['country_name']);
         }

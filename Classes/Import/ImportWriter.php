@@ -32,8 +32,8 @@ final class ImportWriter
 
     /** Columns for the details of a name, by table and key of the details */
     private const DETAIL_COLUMNS = [
-        'surnames' => ['comment' => 'sn_comment'],
-        'givennames' => ['comment' => 'gn_comment'],
+        'surnames' => ['comment' => 'sn_comment', 'source' => 'sn_source'],
+        'givennames' => ['comment' => 'gn_comment', 'source' => 'gn_source'],
         'titles' => ['long' => 'title_long', 'short' => 'title_short', 'comment' => 'title_comment', 'isNobility' => 'is_nobility'],
         'namesuffixes' => ['long' => 'name_suffix_long', 'short' => 'name_suffix_short', 'comment' => 'name_suffix_comment'],
         'denomination' => ['long' => 'long_title', 'short' => 'short_title', 'comment' => 'd_comment'],
@@ -173,11 +173,12 @@ final class ImportWriter
         $this->uids = ['person' => $knownPeople];
         $this->created = [];
 
+        // Names and places refer to sources.
+        $this->writeSources($plan->sources, $dataFolder, $knownSources);
         foreach ($plan->names as $table => $names) {
             $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder, $plan->nameDetails[$table] ?? []);
         }
         $this->writePlaces($plan->places, $dataFolder, $useSimilarPlaces);
-        $this->writeSources($plan->sources, $dataFolder, $knownSources);
         $this->writePeople($plan, $folder, $unknown, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
@@ -258,7 +259,12 @@ final class ImportWriter
         $fields = [];
         foreach (self::DETAIL_COLUMNS[$table] as $key => $column) {
             if (isset($details[$key])) {
-                $fields[$column] = is_bool($details[$key]) ? (int)$details[$key] : $details[$key];
+                $fields[$column] = match (true) {
+                    // The uid is not known yet when the permissions are checked.
+                    $key === 'source' => (string)($this->uids['source'][$details[$key]] ?? $details[$key]),
+                    is_bool($details[$key]) => (int)$details[$key],
+                    default => $details[$key],
+                };
             }
         }
 
@@ -311,7 +317,10 @@ final class ImportWriter
                 ?? $existing[$getKey($place->fields, 0)]
                 ?? ($useSimilar ? $this->findSimilarPlace($rows, $place) : null);
             $this->zips[$key] = ['file' => $zip, 'record' => $uid === null ? $zip : $zips[$uid]];
-            $this->uids['location'][$key] = $uid ?? $this->create('location', $dataFolder, $key, $place->fields);
+            $this->uids['location'][$key] = $uid ?? $this->create('location', $dataFolder, $key, [
+                ...$place->fields,
+                'lo_source' => implode(',', $this->resolve($place, 'lo_source')),
+            ]);
         }
     }
 

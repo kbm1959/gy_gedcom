@@ -161,7 +161,7 @@ final class ImportPlanBuilder
     }
 
     /**
-     * Reads the long and short forms and the comments of names, titles, denominations and professions.
+     * Reads the long and short forms, the comments and the sources of names, titles, denominations and professions.
      */
     private function addTerms(): void
     {
@@ -175,6 +175,10 @@ final class ImportPlanBuilder
                     'short' => $this->shorten($this->toLine($record->getValue('_SHORT')), self::MAX_NAME_LENGTH),
                     'comment' => trim($record->getValue('NOTE')),
                 ];
+                $source = $record->first('SOUR');
+                if ($source !== null && in_array($table, ['surnames', 'givennames'], true)) {
+                    $this->plan->nameDetails[$table][$text]['source'] = $this->findSource($source);
+                }
             }
         }
     }
@@ -1010,6 +1014,12 @@ final class ImportPlanBuilder
             'longitude' => $this->take($record, '_LONG') ?: $this->parseCoordinate($record->getValue('MAP', 'LONG')),
             'location_link' => $this->take($record, '_LINK'),
         ];
+        // A place has only one source, the others are added to the comment.
+        $source = $record->first('SOUR');
+        if ($source !== null) {
+            $this->use($source);
+            $place->refer('lo_source', 'source', $this->findSource($source));
+        }
         $this->addNotes($place, 'lo_comment', $record);
         $this->addRest($place, 'lo_comment', $record);
         $place->fields = array_filter($place->fields, static fn (int|string $value): bool => $value !== '') + ['city' => ''];
