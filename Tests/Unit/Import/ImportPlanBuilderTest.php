@@ -402,7 +402,53 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame(['Wadern|66687|54|88', 'Trier|0|0|0'], $person->references['life_location']['keys']);
         self::assertSame('Wadern|66687|54|88', $person->getKey('city'));
         self::assertSame("RESI, ADDR: Other 2 (GEDCOM: RESI.ADDR)\nRESI, PHON: 0651 999 (GEDCOM: RESI.PHON)", $person->fields['comment']);
-        self::assertSame("High Street 1\nAtlantis\nSW1A 1AA London", $plan->people['2']->fields['address']);
+        self::assertSame(["High Street 1\nAtlantis", 'SW1A 1AA'], [$plan->people['2']->fields['address'], $plan->people['2']->fields['address_zip']]);
+    }
+
+    /**
+     * @param list<string> $zips Zip codes of addresses in Trier
+     * @param list<string> $expected Place and own zip code of each address
+     */
+    #[DataProvider('cities')]
+    public function testCityWithSeveralZipCodesIsOnePlace(string $lines, array $zips, array $expected, int $places): void
+    {
+        foreach ($zips as $index => $zip) {
+            $lines .= "\n0 @" . $index . "@ INDI\n1 RESI\n2 ADDR Weg " . $index . "\n3 CONT " . $zip . " Trier\n3 CITY Trier" . ($zip === '' ? '' : "\n3 POST " . $zip);
+        }
+        $plan = $this->plan(ltrim($lines));
+
+        $addresses = [];
+        foreach (array_keys($zips) as $index) {
+            $person = $plan->people[$index];
+            self::assertSame('Weg ' . $index, $person->fields['address']);
+            $addresses[] = trim($person->getKey('city') . ' ' . ($person->fields['address_zip'] ?? ''));
+        }
+        self::assertSame($expected, $addresses);
+        self::assertCount($places, $plan->places);
+        self::assertSame([], $plan->withoutField);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>, list<string>, int}>
+     */
+    public static function cities(): iterable
+    {
+        $birth = "0 @B@ INDI\n1 BIRT\n2 PLAC Trier";
+        yield 'one zip code' => ['', ['54290', '54290'], ['Trier|54290|0|0', 'Trier|54290|0|0'], 1];
+        yield 'several zip codes' => ['', ['54290', '54292'], ['Trier|0|0|0 54290', 'Trier|0|0|0 54292'], 1];
+        yield 'one is unknown' => ['', ['54290', ''], ['Trier|0|0|0 54290', 'Trier|0|0|0'], 1];
+        yield 'leading zero' => ['', ['01067'], ['Trier|0|0|0 01067'], 1];
+        yield 'known without zip code' => [$birth, ['54290'], ['Trier|0|0|0 54290'], 1];
+        yield 'known with zip code' => [$birth . "\n3 _POST 54290", ['54290', '54292'], ['Trier|54290|0|0', 'Trier|0|0|0 54292'], 2];
+    }
+
+    public function testCoordinatesOfAnAddress(): void
+    {
+        $plan = $this->plan("0 @1@ INDI\n1 ADDR Weg 1\n2 _MAP\n3 LATI N49.5\n3 LONG W6.25\n0 @2@ INDI\n1 ADDR 54290 Trier\n2 POST 54290\n2 _MAP\n3 LATI ?\n3 LONG E6");
+
+        self::assertSame(['address' => 'Weg 1', 'address_latitude' => '49.5', 'address_longitude' => '-6.25'], array_intersect_key($plan->people['1']->fields, array_flip(['address', 'address_zip', 'address_latitude', 'address_longitude'])));
+        // The zip code is already part of the text.
+        self::assertSame(['address' => '54290 Trier'], array_intersect_key($plan->people['2']->fields, array_flip(['address', 'address_zip', 'address_latitude', 'address_longitude'])));
     }
 
     #[DataProvider('places')]

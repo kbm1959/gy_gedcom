@@ -114,7 +114,7 @@ final class MergeService
             $connection->beginTransaction();
             $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, $files, $plan->knownPeople, $plan->positions, $plan->knownSources, true);
             $remark = $fileName . ', ' . date('d.m.Y', $GLOBALS['EXEC_TIME']) . ':';
-            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $unknown);
+            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $unknown, $this->importWriter->getAddressZip(...));
             $records += array_filter(['sys_file' => $newFiles]);
             $uid = $this->importRepository->add(
                 $folder,

@@ -38,6 +38,8 @@ final class ImportPlanBuilder
         EventTypes::COUPLE => ['ANUL', 'CENS', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS'],
     ];
     private const MAX_NAME_LENGTH = 255;
+    /** Zip code and coordinates of an address */
+    private const MAX_ZIP_LENGTH = 20;
     /** Names some programs write for an unknown archive, the last one also the export of this extension */
     private const EMPTY_ARCHIVES = ['source repository', 'repository', 'unknown', 'no name'];
     /** Ancestry only repeats the name of the person here */
@@ -58,6 +60,8 @@ final class ImportPlanBuilder
     private array $used = [];
     /** @var array<string, string> Keys of the places by identifier of their record */
     private array $placeKeys = [];
+    /** @var array<string, list<array{person:RecordDraft, place:RecordDraft}>> Addresses by key of their place without zip code */
+    private array $cities = [];
     /** Whether codes like "CA" at the end of a place stand for a state */
     private bool $withStateCodes = false;
 
@@ -79,7 +83,7 @@ final class ImportPlanBuilder
         $this->nameTypes = $nameTypes;
         $this->plan = new ImportPlan();
         $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
-        $this->used = $this->placeKeys = [];
+        $this->used = $this->placeKeys = $this->cities = [];
         $this->withStateCodes = $countries->usesStateCodes($this->findEndsOfPlaces($document->records));
 
         foreach ($document->getRecords('SOUR') as $source) {
@@ -122,6 +126,7 @@ final class ImportPlanBuilder
             }
         }
 
+        $this->addCities();
         $this->addTerms();
 
         return $this->plan;
@@ -1046,7 +1051,7 @@ final class ImportPlanBuilder
     private function addContacts(RecordDraft $draft, GedcomNode $parent): void
     {
         $address = $parent->first('ADDR');
-        if ($address !== null && !isset($draft->fields['address']) && !isset($draft->references['city'])) {
+        if ($address !== null && !isset($draft->fields['address'])) {
             $this->addAddress($draft, $address);
         }
         foreach ($parent->all('PHON') as $node) {
@@ -1080,8 +1085,9 @@ final class ImportPlanBuilder
         if (trim($address->value) === '') {
             $lines = $structuredLines;
         }
+        $zip = $this->shorten($this->toLine($this->take($address, 'POST')), self::MAX_ZIP_LENGTH);
+        $lines = array_diff($lines, [$zip]);
         if ($city !== '' || $this->countries->findCountry($address->getValue('CTRY')) > 0) {
-            $zip = $this->take($address, 'POST');
             $country = $this->take($address, 'CTRY');
             $region = $this->take($address, 'STAE');
             $countryUid = $this->countries->findCountry($country);
@@ -1093,27 +1099,69 @@ final class ImportPlanBuilder
             if ($regionUid === 0 && !in_array($region, $lines, true)) {
                 $lines[] = $region;
             }
-            $hasNumericZip = preg_match('/^[1-9]\d{0,8}$/', $zip) === 1;
-            $place = new RecordDraft();
-            $place->fields = ['city' => $city === '' && $regionUid === 0 ? $country : $city, 'zip' => $hasNumericZip ? (int)$zip : 0, 'country' => $countryUid, 'region' => $regionUid];
-            if ($this->countries->isPartOfUnitedKingdom($country)) {
-                $place->fields['lo_comment'] = $this->toLine($country);
-            }
             $record = $this->document->find($address->first('_LOC')?->pointer ?? '', '_LOC');
-            $isSame = $record !== null && $this->toLine($record->getValue('_CITY')) === $city && trim($record->getValue('_POST') ?: $record->getValue('_ZIP')) === trim($zip)
+            $isSame = $record !== null && $this->toLine($record->getValue('_CITY')) === $city
                 && $this->toLine($record->getValue('_COUNTRY')) === $this->toLine($country) && $this->toLine($record->getValue('_REGION')) === $this->toLine($region);
             $key = $isSame ? $this->findPlaceOfRecord($address, trim($this->toLine($record->getValue('NAME')), ' ,')) : null;
-            $draft->refer('city', 'location', $key ?? $this->addPlaceDraft($place));
+            if ($key !== null) {
+                $draft->refer('city', 'location', $key);
+                $zip = $zip === (string)$this->plan->places[$key]->fields['zip'] ? '' : $zip;
+            } else {
+                $place = new RecordDraft();
+                $place->fields = ['city' => $this->shorten($city === '' && $regionUid === 0 ? $country : $city, self::MAX_NAME_LENGTH), 'zip' => 0, 'country' => $countryUid, 'region' => $regionUid];
+                if ($this->countries->isPartOfUnitedKingdom($country)) {
+                    $place->fields['lo_comment'] = $this->toLine($country);
+                }
+                $this->cities[$this->buildPlaceKey($place)][] = ['person' => $draft, 'place' => $place];
+            }
             // These lines are now part of the place.
-            $lines = array_diff($lines, [$city, ...($hasNumericZip || $zip === '' ? [trim($zip . ' ' . $city), trim($city . ' ' . $zip)] : [])]);
+            $lines = array_diff($lines, [$city, trim($address->getValue('POST') . ' ' . $city), trim($city . ' ' . $address->getValue('POST'))]);
             if ($countryUid > 0) {
                 $lines = array_diff($lines, [$country, ...($regionUid > 0 ? [$region] : [])]);
             }
-            if (!$hasNumericZip && $zip !== '' && !str_contains(implode("\n", $lines), $zip)) {
-                $lines[] = $zip . ' ' . $city;
-            }
+        } elseif ($zip !== '' && str_contains(implode("\n", $lines), $zip)) {
+            // It belongs to the name of a city there.
+            $zip = '';
         }
         $draft->fields['address'] = implode("\n", array_filter($lines, static fn (string $line): bool => $line !== ''));
+        if ($zip !== '') {
+            $draft->fields['address_zip'] = $zip;
+        }
+
+        $map = $address->first('_MAP') ?? $address->first('MAP');
+        $latitude = $this->parseCoordinate($map?->getValue('LATI') ?? '');
+        $longitude = $this->parseCoordinate($map?->getValue('LONG') ?? '');
+        if ($map !== null && $latitude !== '' && $longitude !== '') {
+            $this->useAll($map);
+            $draft->fields['address_latitude'] = substr($latitude, 0, self::MAX_ZIP_LENGTH);
+            $draft->fields['address_longitude'] = substr($longitude, 0, self::MAX_ZIP_LENGTH);
+        }
+    }
+
+    /**
+     * Connects the people with the city of their address. This has to wait until all places of the file are known.
+     *
+     * A city is one place, no matter how many zip codes it has. They stay at the addresses then. Only if there is no more
+     * than one zip code, it belongs to the place.
+     */
+    private function addCities(): void
+    {
+        foreach ($this->cities as $key => $addresses) {
+            $zips = array_values(array_unique(array_map(static fn (array $address): string => (string)($address['person']->fields['address_zip'] ?? ''), $addresses)));
+            $isOnlyZip = count($zips) === 1 && !isset($this->plan->places[$key]);
+            foreach ($addresses as ['person' => $person, 'place' => $place]) {
+                $zip = (string)($person->fields['address_zip'] ?? '');
+                if (preg_match('/^[1-9]\d{0,8}$/', $zip) === 1) {
+                    $placeWithZip = clone $place;
+                    $placeWithZip->fields['zip'] = (int)$zip;
+                    if ($isOnlyZip || isset($this->plan->places[$this->buildPlaceKey($placeWithZip)])) {
+                        $place = $placeWithZip;
+                        unset($person->fields['address_zip']);
+                    }
+                }
+                $person->refer('city', 'location', $this->addPlaceDraft($place));
+            }
+        }
     }
 
     private function addRelation(GedcomNode $person, GedcomNode $node): void

@@ -47,7 +47,7 @@ final class PhotoMergeTest extends TestCase
         // The person has photo 1 under another name. Photo 2 belongs to somebody else, and photo 3 has only the same size.
         $treeFile = static fn (string $content): array => ['name' => 'x.jpg', 'extension' => 'jpg', 'size' => 9, 'sha1' => sha1($content), 'isAvailable' => true, 'title' => '', 'description' => '', 'alternative' => '', 'date' => ''];
         $photo = static fn (int $file): array => ['file' => $file, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''];
-        $person = array_fill_keys(['title', 'nickname', 'gender', 'birth_name', 'life_location', 'city', 'profession', 'denomination', 'death_reason', 'address', 'phone', 'mobile', 'email', 'education', 'source_general', 'comment', 'father', 'mother'], '');
+        $person = array_fill_keys(['title', 'nickname', 'gender', 'birth_name', 'life_location', 'city', 'profession', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'comment', 'father', 'mother'], '');
         foreach (['birth', 'baptism', 'death', 'burial'] as $event) {
             $person += [$event . '_location' => '', $event . '_source' => ''];
         }

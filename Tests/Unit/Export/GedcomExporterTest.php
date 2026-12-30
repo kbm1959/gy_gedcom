@@ -135,6 +135,38 @@ final class GedcomExporterTest extends TestCase
         $this->assertLines("1 ASSO @I1@\n2 RELA Adoptivmutter\n1 ASSO @I2@\n2 RELA Adoptivvater", $text);
     }
 
+    public function testAddressWithItsOwnDetails(): void
+    {
+        $tree = $this->buildTree();
+        $people = $tree->people;
+        $people[1] = [...$people[1], 'address_zip' => 'SW1A 1AA', 'address_latitude' => '49.25', 'address_longitude' => '-6.5'];
+        $people[2] = [...$people[2], 'city' => '4', 'address' => 'Weg 2'];
+        $people[3] = [...$people[3], 'address' => 'Weg 3', 'address_zip' => '01067'];
+        $people[4] = [...$people[4], 'address_zip' => '12345', 'address_latitude' => '50.75', 'address_longitude' => '6'];
+        $tree = new FamilyTree($people, $tree->marriages, [], $tree->locations, $tree->sources, $tree->names, $tree->links);
+
+        $text = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete, withContacts: true))->content;
+        $this->assertLines("2 ADDR Weg 1\n3 CONT SW1A 1AA Wadern\n3 CITY Wadern\n3 STAE Saarland\n3 POST SW1A 1AA\n3 CTRY Deutschland\n3 _LOC @P4@\n3 _MAP\n4 LATI N49.25\n4 LONG W6.5", $text);
+        $private = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete))->content;
+        // Person 4 is alive.
+        self::assertStringNotContainsString('50.75', $private);
+        self::assertStringNotContainsString('12345', $private);
+
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            $getAddress = static fn (string $id): array => array_map(
+                static fn (string $field): string => (string)($plan->people[$id]->fields[$field] ?? ''),
+                ['address', 'address_zip', 'address_latitude', 'address_longitude']
+            );
+            self::assertSame(['Weg 1', 'SW1A 1AA', '49.25', '-6.5'], $getAddress('I1'));
+            self::assertSame(['Weg 2', '', '', ''], $getAddress('I2'));
+            self::assertSame(['Weg 3', '01067', '', ''], $getAddress('I3'));
+            self::assertSame(['', '12345', '50.75', '6'], $getAddress('I4'));
+            self::assertSame($plan->people['I1']->getKey('city'), $plan->people['I2']->getKey('city'));
+            self::assertCount(1, $plan->places);
+        }
+    }
+
     public function testNothingIsLostAfterTheImport(): void
     {
         $tree = $this->buildTree();
@@ -772,7 +804,7 @@ final class GedcomExporterTest extends TestCase
     private function person(int $uid, array $values = []): array
     {
         $person = ['uid' => $uid, 'label_name' => 'Person ' . $uid, 'gender' => 'f', 'mother' => '', 'father' => '', 'image' => 0, 'media' => 0, 'address_in_use' => 0];
-        $texts = ['birth_name', 'nickname', 'death_reason', 'profession', 'denomination', 'education', 'life_location', 'city', 'address', 'phone', 'mobile', 'email', 'source_general', 'comment'];
+        $texts = ['birth_name', 'nickname', 'death_reason', 'profession', 'denomination', 'education', 'life_location', 'city', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'source_general', 'comment'];
 
         return [...$person, ...array_fill_keys($texts, ''), ...$this->event('birth'), ...$this->event('baptism'), ...$this->event('death'), ...$this->event('burial'), ...$values];
     }

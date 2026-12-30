@@ -23,7 +23,7 @@ final class RecordComparer
 {
     private const EVENTS = ['birth', 'baptism', 'death', 'burial'];
     /** Fields with exactly one value */
-    private const TEXTS = ['nickname', 'death_reason', 'address', 'email'];
+    private const TEXTS = ['nickname', 'death_reason', 'email'];
     /** Fields with several lines */
     private const LINES = ['education', 'source_general', 'comment'];
 
@@ -106,7 +106,6 @@ final class RecordComparer
         }
 
         $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
-        $this->comparePlace($id, 'city', $draft, $person);
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
         $this->compareText($id, 'denomination', $draft->getKey('denomination'), $this->tree->getName('denomination', $person['denomination']));
         $furtherNames = array_map(fn (array $row): string => $this->nameComparer->normalize($this->joinName($row)), $this->tree->furtherNames[$uid] ?? []);
@@ -117,6 +116,7 @@ final class RecordComparer
                 $this->compareText($id, $field, $text, (string)$person[$field]);
             }
         }
+        $this->compareAddress($id, $draft, $person);
         foreach (['phone', 'mobile'] as $field) {
             $number = (string)($draft->fields[$field] ?? '');
             // The import guesses the kind of a number, so it may be in the other field.
@@ -487,6 +487,40 @@ final class RecordComparer
         $treePlace = $this->getTreePlaces($row[$field])[0] ?? '';
         if ($filePlace !== '' && !$this->nameComparer->isSamePlace($filePlace, $treePlace)) {
             $this->addChange($id, $field, $treePlace === '' ? ChangeKind::Addition : ChangeKind::Difference, $treePlace, $filePlace, $detail);
+        }
+    }
+
+    /**
+     * Compares the city, the street and the details of the address. A new city brings its zip code along, and a new city
+     * or street the coordinates, see {@see MergeWriter}.
+     *
+     * @param array<string, mixed> $person
+     */
+    private function compareAddress(int|string $id, RecordDraft $draft, array $person): void
+    {
+        $count = count($this->changes[$id]);
+        $this->comparePlace($id, 'city', $draft, $person);
+        $hasNewCity = count($this->changes[$id]) > $count;
+        $this->compareText($id, 'address', (string)($draft->fields['address'] ?? ''), (string)$person['address']);
+        $hasNewAddress = count($this->changes[$id]) > $count;
+
+        if (!$hasNewCity) {
+            // The zip code can be stored at the address or at the place.
+            $fileZip = (string)($draft->fields['address_zip'] ?? '') ?: (string)(($this->plan->places[$draft->getKey('city')]->fields['zip'] ?? 0) ?: '');
+            $treeZip = trim((string)$person['address_zip']) ?: (string)(($this->tree->locations[FamilyTree::getUid($person['city'])]['zip'] ?? 0) ?: '');
+            $this->compareText($id, 'address_zip', $fileZip, $treeZip);
+        }
+        if (!$hasNewAddress) {
+            $getCoordinates = static fn (array $fields): array => array_map(
+                static fn (string $field): string => str_replace(',', '.', trim((string)($fields[$field] ?? ''))),
+                ['address_latitude', 'address_longitude']
+            );
+            $file = $getCoordinates($draft->fields);
+            $tree = $getCoordinates($person);
+            if (!in_array('', $file, true) && array_map(floatval(...), $file) !== array_map(floatval(...), $tree)) {
+                $treeText = trim(implode(', ', $tree), ', ');
+                $this->addChange($id, 'address_latitude', $treeText === '' ? ChangeKind::Addition : ChangeKind::Difference, $treeText, implode(', ', $file));
+            }
         }
     }
 

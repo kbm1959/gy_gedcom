@@ -77,6 +77,8 @@ final class ImportWriter
     private array $uids = [];
     /** @var array<string, array<int|string, int>> Uids of new records by table and key */
     private array $created = [];
+    /** @var array<string, array{file:int, record:int}> Zip codes of the places in the file and of the records used for them */
+    private array $zips = [];
 
     /**
      * @var array<string, array<int, int>> Last position of the source details by table (without prefix) and uid of the owner
@@ -281,45 +283,70 @@ final class ImportWriter
     }
 
     /**
+     * Uses existing places and creates the missing ones.
+     *
+     * An existing place without zip code is also used for a place with zip code in the file: a city is one place, and its
+     * zip codes belong to the addresses, see {@see getAddressZip()}.
+     *
      * @param array<string, RecordDraft> $places
      */
     private function writePlaces(array $places, int $dataFolder, bool $useSimilar): void
     {
-        $existing = $same = [];
+        $this->zips = $existing = $same = [];
         $rows = $this->fetch('location', $dataFolder);
+        $getKey = static fn (array $row, int $zip): string => implode('|', [trim((string)$row['city']), $zip, (int)($row['country'] ?? 0), (int)($row['region'] ?? 0)]);
+        $zips = array_map(intval(...), array_column($rows, 'zip', 'uid'));
         $getFields = static fn (array $row): string => implode("\n", array_map(
             static fn (string $field): string => trim((string)($row[$field] ?? '')) ?: '0',
             ['city', 'zip', 'country', 'region', 'latitude', 'longitude', 'lo_comment', 'location_link']
         ));
         foreach ($rows as $row) {
             $same[$getFields($row)] ??= (int)$row['uid'];
-            $existing[implode('|', [trim((string)$row['city']), (int)$row['zip'], (int)$row['country'], (int)$row['region']])] ??= (int)$row['uid'];
+            $existing[$getKey($row, (int)$row['zip'])] ??= (int)$row['uid'];
         }
         foreach ($places as $key => $place) {
-            $this->uids['location'][$key] = $same[$getFields($place->fields)]
+            $zip = (int)($place->fields['zip'] ?? 0);
+            $uid = $same[$getFields($place->fields)]
                 ?? $existing[$key]
-                ?? ($useSimilar ? $this->findSimilarPlace($rows, $place) : null)
-                ?? $this->create('location', $dataFolder, $key, $place->fields);
+                ?? $existing[$getKey($place->fields, 0)]
+                ?? ($useSimilar ? $this->findSimilarPlace($rows, $place) : null);
+            $this->zips[$key] = ['file' => $zip, 'record' => $uid === null ? $zip : $zips[$uid]];
+            $this->uids['location'][$key] = $uid ?? $this->create('location', $dataFolder, $key, $place->fields);
         }
     }
 
     /**
-     * Returns the only place with this name whose zip code, country and region are the same or not known in the file.
+     * Returns the zip code the address of a person needs, because the place that was used for its city has another one.
+     */
+    public function getAddressZip(RecordDraft $person): string
+    {
+        $zips = $this->zips[$person->getKey('city')] ?? ['file' => 0, 'record' => 0];
+        $zip = (string)($person->fields['address_zip'] ?? '') ?: (string)($zips['file'] ?: '');
+
+        return $zip === (string)$zips['record'] ? '' : $zip;
+    }
+
+    /**
+     * Returns the only place with this name whose zip code, country and region are the same or not known in the file. If
+     * there is none, the place may also have no zip code, see {@see writePlaces()}.
      *
      * @param list<array<string, mixed>> $rows
      */
     private function findSimilarPlace(array $rows, RecordDraft $place): ?int
     {
+        $zip = (int)($place->fields['zip'] ?? 0);
         $similar = [];
         foreach ($rows as $row) {
             $isSimilar = trim((string)$row['city']) !== '' && trim((string)$row['city']) === $place->fields['city'];
-            foreach (['zip', 'country', 'region'] as $field) {
+            foreach (['country', 'region'] as $field) {
                 $isSimilar = $isSimilar && in_array((int)($place->fields[$field] ?? 0), [0, (int)$row[$field]], true);
             }
-            if ($isSimilar) {
-                $similar[] = (int)$row['uid'];
+            $hasSameZip = in_array($zip, [0, (int)$row['zip']], true);
+            if ($isSimilar && ($hasSameZip || (int)$row['zip'] === 0)) {
+                $similar[$hasSameZip ? 'same' : 'without'][] = (int)$row['uid'];
             }
         }
+        $similar = $similar['same'] ?? $similar['without'] ?? [];
 
         return count($similar) === 1 ? $similar[0] : null;
     }
@@ -375,7 +402,7 @@ final class ImportWriter
         $links = [];
         foreach ($this->sortParentsFirst($plan->people) as $id) {
             $person = $plan->people[$id];
-            $row = $this->buildRow('person', $person);
+            $row = [...$this->buildRow('person', $person), 'address_zip' => $this->getAddressZip($person)];
             foreach (self::LINK_TABLES as $field => $table) {
                 $row[$field] = count($this->resolve($person, $field));
             }

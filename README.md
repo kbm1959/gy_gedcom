@@ -56,6 +56,7 @@ How the data is written:
 | Place | `PLAC` as "City, Region, Country" and a link to a `_LOC` record |
 | All fields of a place | one `_LOC` record per place with `_CITY`, `_REGION`, `_COUNTRY`, `_POST`, `MAP`, `NOTE` and `_LINK`. The records of the region and the country are linked as in the GEDCOM-L addendum. |
 | Region and country of a place | additionally `_REGION` and `_COUNTRY` below `PLAC`, with the local names of `static_info_tables`; `STAE` and `CTRY` in an address |
+| Zip code and coordinates of an address | `POST` and `_MAP` (with `LATI` and `LONG`) below `ADDR`. If the address has no zip code of its own, `POST` is the one of the place. |
 | Zip code of a place | `_POST` below `PLAC`, in version 5.5.5 `_ZIP` |
 | Events of people and couples | the tag of the type (`tx_genealogy.eventTypes`, see the README of `genealogy`) with `DATE`, `PLAC`, `SOUR` and `NOTE`. The text is in `TYPE`, for a profession or an education in the line itself. |
 | Events whose type has no tag, or a tag with another meaning like `BIRT` | `EVEN` with the text in the line and the label as `TYPE`; for the type "Other" its own name |
@@ -118,6 +119,9 @@ new fields of a source, the table for source details and the source of the name 
   comment keeps the type of the file. Names after a marriage still belong to the marriage.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).
 - Adoptive and foster parents become further relations ("Adoptivvater", "Pflegemutter" and so on).
+- A city is one place, even if its addresses have several zip codes. The zip codes are stored at the addresses then. If the data
+  folder already has the city without a zip code, this place is used, and the zip code of the file goes to the address. At other
+  dates and events it is ignored in this case.
 - Names, places and sources that already exist in the data folder are used again. A source is only used again if the file does not
   contain another author, publication, archive or call number.
 - Page or number, quote, link and note below the link to a source become source details, also at events and names. A link to a source without them only
@@ -177,7 +181,8 @@ People are recognized in this order:
 - People without name and relatives can not be recognized. They are left out unless you select "New person".
 - Hidden people of the family tree are compared, too, and marked as hidden.
 - Data that is missing or less exact in the file is not listed. "More exact" is for example "12 MAR 1850" instead of "1850".
-- Places are the same if the first part is the same.
+- Places are the same if the first part is the same. The zip code of an address is compared separately. A new city brings its zip
+  code along, and a new city or street its coordinates.
 
 The points are at the beginning of `PersonMatcher`, the variants of given names in `NameComparer`.
 

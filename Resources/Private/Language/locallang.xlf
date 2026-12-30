@@ -618,6 +618,12 @@
 			<trans-unit id="merge.field.address" resname="merge.field.address">
 				<source>Address</source>
 			</trans-unit>
+			<trans-unit id="merge.field.address_zip" resname="merge.field.address_zip">
+				<source>ZIP code of the address</source>
+			</trans-unit>
+			<trans-unit id="merge.field.address_latitude" resname="merge.field.address_latitude">
+				<source>Coordinates of the address</source>
+			</trans-unit>
 			<trans-unit id="merge.field.phone" resname="merge.field.phone">
 				<source>Phone</source>
 			</trans-unit>

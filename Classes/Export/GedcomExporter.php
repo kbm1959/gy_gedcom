@@ -564,12 +564,12 @@ final class GedcomExporter
     /**
      * @param array<string, mixed> $location
      */
-    private function addMap(GedcomNode $node, array $location): void
+    private function addMap(GedcomNode $node, array $location, string $tag = 'MAP'): void
     {
         $latitude = str_replace(',', '.', trim((string)$location['latitude']));
         $longitude = str_replace(',', '.', trim((string)$location['longitude']));
         if (is_numeric($latitude) && is_numeric($longitude)) {
-            $map = $node->add('MAP');
+            $map = $node->add($tag);
             $map->add('LATI', ((float)$latitude < 0 ? 'S' : 'N') . ltrim($latitude, '+-'));
             $map->add('LONG', ((float)$longitude < 0 ? 'W' : 'E') . ltrim($longitude, '+-'));
         }
@@ -834,8 +834,9 @@ final class GedcomExporter
         $cityUid = FamilyTree::getUid($person['city']);
         $city = $this->tree->locations[$cityUid] ?? null;
         $contact = new GedcomNode('RESI');
-        $zip = $city === null ? '' : $this->getZip($city);
-        $text = $this->join("\n", $person['address'], $city === null ? '' : $this->join(' ', $zip, trim((string)$city['city']) ?: trim((string)$city['region_name']) ?: $city['country_name']));
+        // The address can have a zip code of its own, because a city can have many of them.
+        $zip = $this->toLine((string)$person['address_zip']) ?: ($city === null ? '' : $this->getZip($city));
+        $text = $this->join("\n", $person['address'], $this->join(' ', $zip, $city === null ? '' : (trim((string)$city['city']) ?: trim((string)$city['region_name']) ?: $city['country_name'])));
         if ($text !== '') {
             if ($this->options->withContacts || !isset($this->living[$uid])) {
                 if ((int)$person['address_in_use'] === 1) {
@@ -845,10 +846,14 @@ final class GedcomExporter
                 if ($city !== null) {
                     $this->addText($address, 'CITY', $city['city']);
                     $this->addText($address, 'STAE', $city['region_name']);
-                    $this->addText($address, 'POST', $zip);
+                }
+                $this->addText($address, 'POST', $zip);
+                if ($city !== null) {
                     $this->addText($address, 'CTRY', $city['country_name']);
                     $this->addPlaceRecord($address, $cityUid, $this->getPlaceName($city));
                 }
+                // The standard knows coordinates only for places.
+                $this->addMap($address, ['latitude' => $person['address_latitude'], 'longitude' => $person['address_longitude']], '_MAP');
             } else {
                 $this->addRemark('contacts');
             }

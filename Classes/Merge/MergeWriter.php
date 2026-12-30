@@ -7,6 +7,7 @@ namespace KBM\GyGedcom\Merge;
 use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Import\PersonLabel;
 use KBM\GyGedcom\Import\PhotoReferenceWriter;
+use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Core\Database\Connection;
@@ -41,6 +42,8 @@ final class MergeWriter
     private Connection $connection;
     /** @var array<string, array<int|string, int>> Uids by table and key */
     private array $uids = [];
+    /** @var \Closure(RecordDraft): string Returns the zip code the address of a person of the file needs */
+    private \Closure $getAddressZip;
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,
@@ -53,12 +56,14 @@ final class MergeWriter
      * @param array<string, int> $files Uids of the photos by key of the plan
      * @param string $remark Heading of the text added to comments
      * @param string $unknown Text for unknown parts of the label of a person
+     * @param \Closure(RecordDraft): string $getAddressZip Returns the zip code the address of a person of the file needs
      * @return list<Update>
      */
-    public function write(MergePlan $plan, FamilyTree $tree, array $uids, array $files, string $remark, string $unknown): array
+    public function write(MergePlan $plan, FamilyTree $tree, array $uids, array $files, string $remark, string $unknown, \Closure $getAddressZip): array
     {
         $this->connection = $this->connectionPool->getConnectionForTable(FamilyTreeFinder::TABLE_PREFIX . 'person');
         $this->uids = $uids;
+        $this->getAddressZip = $getAddressZip;
         $counters = $this->countNewRecords($plan);
         $photos = [];
         foreach (array_intersect_key($plan->additions->photos, $plan->knownPeople) as $id => $photosOfPerson) {
@@ -278,14 +283,35 @@ final class MergeWriter
             $new = [$field => implode(',', array_unique([...FamilyTree::getUids($row[$field]), ...$this->resolve($change)]))];
         } elseif (isset($change->draft?->references[$field])) {
             $new = [$field => (string)($this->resolve($change)[0] ?? '')];
+            if ($field === 'city') {
+                $new += ['address_zip' => ($this->getAddressZip)($change->draft)] + $this->getCoordinates($fields);
+            }
+        } elseif ($field === 'address_zip') {
+            // The value of the file may come from its place, so it is no field of the draft.
+            $new = [$field => $change->fileValue];
+        } elseif ($field === 'address_latitude') {
+            $new = $this->getCoordinates($fields);
         } else {
             $new = [$field => $fields[$field]];
-            if ($field === 'address' && ($fields['address_in_use'] ?? 0) === 1) {
-                $new['address_in_use'] = 1;
+            if ($field === 'address') {
+                // The old coordinates do not belong to the new address.
+                $new += $this->getCoordinates($fields);
+                if (($fields['address_in_use'] ?? 0) === 1) {
+                    $new['address_in_use'] = 1;
+                }
             }
         }
 
         return ['field' => $field, 'detail' => $change->detail, 'old' => array_intersect_key($row, $new), 'new' => $new, 'added' => $added];
+    }
+
+    /**
+     * @param array<string, int|string> $fields
+     * @return array<string, string>
+     */
+    private function getCoordinates(array $fields): array
+    {
+        return ['address_latitude' => (string)($fields['address_latitude'] ?? ''), 'address_longitude' => (string)($fields['address_longitude'] ?? '')];
     }
 
     /**

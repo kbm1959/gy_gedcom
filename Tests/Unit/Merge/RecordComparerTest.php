@@ -143,6 +143,36 @@ final class RecordComparerTest extends TestCase
         self::assertSame(['birth_location difference: Wadern > Trier'], $this->compare("0 @A@ INDI\n1 NAME Anna /Eisen/\n1 BIRT\n2 PLAC Trier")['changes']);
     }
 
+    /**
+     * The first person has the address "Weg 1" in Wadern with the zip code of the place, 66687. The second one has no city,
+     * but the own zip code 54290 and coordinates.
+     *
+     * @param list<string> $expected
+     */
+    #[DataProvider('addresses')]
+    public function testAddress(string $person, string $lines, array $expected): void
+    {
+        $address = "\n1 ADDR " . $lines;
+        $file = "0 @A@ INDI\n1 NAME Anna /Eisen/" . ($person === 'A' ? $address : '') . "\n0 @B@ INDI\n1 NAME Peter /Selmer/" . ($person === 'B' ? $address : '');
+
+        self::assertSame($expected, $this->compare($file, [], ['B' => 2])[$person === 'A' ? 'changes' : 'otherChanges']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, list<string>}>
+     */
+    public static function addresses(): iterable
+    {
+        yield 'same' => ['A', "Weg 1\n2 CITY Wadern\n2 POST 66687", []];
+        yield 'without zip code' => ['A', "Weg 1\n2 CITY Wadern", []];
+        yield 'other zip code' => ['A', "Weg 1\n2 CITY Wadern\n2 POST 66688", ['address_zip difference: 66687 > 66688']];
+        yield 'coordinates' => ['A', "Weg 1\n2 CITY Wadern\n2 _MAP\n3 LATI N49.5\n3 LONG E6.5", ['address_latitude addition:  > 49.5, 6.5']];
+        yield 'new city has its zip code' => ['A', "Weg 1\n2 CITY Trier\n2 POST 54290\n2 _MAP\n3 LATI N49.5\n3 LONG E6.5", ['city difference: Wadern > Trier']];
+        yield 'new street has its coordinates' => ['A', "Weg 2\n2 CITY Wadern\n2 _MAP\n3 LATI N49.5\n3 LONG E6.5", ['address difference: Weg 1 > Weg 2']];
+        yield 'same details' => ['B', "Weg 1\n2 POST 54290\n2 _MAP\n3 LATI N49.50\n3 LONG E6.5", []];
+        yield 'other coordinates' => ['B', "Weg 1\n2 _MAP\n3 LATI N49.6\n3 LONG E6.5", ['address_latitude difference: 49.5, 6.5 > 49.6, 6.5']];
+    }
+
     public function testSourcesAreComparedOnce(): void
     {
         $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n1 NAME Anna /Hof/\n2 SOUR @S@\n1 EMIG\n2 DATE 1880\n2 SOUR @S@\n0 @S@ SOUR\n1 TITL book\n1 AUTH Peter\n1 PUBL 1880\n1 REPO @R@\n2 CALN 5\n0 @R@ REPO\n1 NAME trier";
@@ -222,15 +252,15 @@ final class RecordComparerTest extends TestCase
             }
         }
         $event = ['event_name' => ''] + array_fill_keys(array_map(static fn (string $part): string => 'event_' . $part, ['day', 'month', 'year', 'day_two', 'month_two', 'year_two', 'precision']), 0) + ['event_location' => '', 'event_source' => ''];
-        $person = $events + array_fill_keys(['title', 'nickname', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
+        $person = $events + array_fill_keys(['title', 'nickname', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
         $tree = new FamilyTree(
             [
-                1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.'] + $person,
-                2 => ['uid' => 2, 'gender' => 'm', 'birth_name' => '2', 'profession' => '', 'comment' => ''] + $person,
+                1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.', 'address' => 'Weg 1', 'city' => '5'] + $person,
+                2 => ['uid' => 2, 'gender' => 'm', 'birth_name' => '2', 'profession' => '', 'comment' => '', 'address' => 'Weg 1', 'address_zip' => '54290', 'address_latitude' => '49.5', 'address_longitude' => '6,5'] + $person,
             ],
             [9 => ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
             [],
-            [5 => ['uid' => 5, 'city' => 'Wadern', 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
+            [5 => ['uid' => 5, 'city' => 'Wadern', 'zip' => 66687, 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
             [6 => ['uid' => 6, 'source' => 'Book', 'author' => 'Anna', 'archive' => 'Trier']],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
             ['first_name' => [1 => [1], 2 => [2]]],
