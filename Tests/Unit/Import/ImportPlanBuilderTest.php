@@ -399,9 +399,9 @@ final class ImportPlanBuilderTest extends TestCase
         $person = $plan->people['1'];
 
         self::assertSame(['Weg 1', 1, '0651 123', '+49 176 555', 'a@b.de'], array_map(static fn (string $field): int|string => $person->fields[$field], ['address', 'address_in_use', 'phone', 'mobile', 'email']));
-        self::assertSame(['Wadern|66687|54|88', 'Trier|0|0|0'], $person->references['life_location']['keys']);
         self::assertSame('Wadern|66687|54|88', $person->getKey('city'));
-        self::assertSame("RESI, ADDR: Other 2 (GEDCOM: RESI.ADDR)\nRESI, PHON: 0651 999 (GEDCOM: RESI.PHON)", $person->fields['comment']);
+        self::assertSame(['residence @Trier|0|0|0', 'residence Other 2 # RESI, PHON: 0651 999 (GEDCOM: RESI.PHON)'], $this->describeEvents($person));
+        self::assertArrayNotHasKey('comment', $person->fields);
         self::assertSame(["High Street 1\nAtlantis", 'SW1A 1AA'], [$plan->people['2']->fields['address'], $plan->people['2']->fields['address_zip']]);
     }
 
@@ -413,7 +413,7 @@ final class ImportPlanBuilderTest extends TestCase
     public function testCityWithSeveralZipCodesIsOnePlace(string $lines, array $zips, array $expected, int $places): void
     {
         foreach ($zips as $index => $zip) {
-            $lines .= "\n0 @" . $index . "@ INDI\n1 RESI\n2 ADDR Weg " . $index . "\n3 CONT " . $zip . " Trier\n3 CITY Trier" . ($zip === '' ? '' : "\n3 POST " . $zip);
+            $lines .= "\n0 @" . $index . "@ INDI\n1 RESI\n2 TYPE current address\n2 ADDR Weg " . $index . "\n3 CONT " . $zip . " Trier\n3 CITY Trier" . ($zip === '' ? '' : "\n3 POST " . $zip);
         }
         $plan = $this->plan(ltrim($lines));
 
@@ -586,11 +586,19 @@ final class ImportPlanBuilderTest extends TestCase
         yield 'profession without details' => ['1 OCCU Farmer', [], '', 'profession', 'Farmer'];
         yield 'profession with date' => ["1 OCCU Farmer\n2 DATE FROM 1901 TO 1905", ['profession Farmer 1901'], '', 'profession', 'Farmer'];
         yield 'education with date' => ["1 EDUC School\n2 DATE 1901", ['education School 1901'], '', 'education', 'School'];
-        yield 'residence without date' => ["1 RESI\n2 PLAC Trier", [], '', 'life_location', 'Trier|0|0|0'];
-        yield 'residence with date' => ["1 RESI\n2 DATE 1901\n2 PLAC Trier", ['residence 1901 @Trier|0|0|0'], '', 'life_location', 'Trier|0|0|0'];
-        yield 'residence with text' => ["1 RESI Age: 5\n2 PLAC Trier", ['residence Age: 5 @Trier|0|0|0'], '', 'life_location', 'Trier|0|0|0'];
+        yield 'residence without date' => ["1 RESI\n2 PLAC Trier", ['residence @Trier|0|0|0']];
+        yield 'residence with date' => ["1 RESI\n2 DATE 1901\n2 PLAC Trier", ['residence 1901 @Trier|0|0|0']];
+        yield 'the same residence without date' => ["1 RESI\n2 PLAC Trier\n1 RESI\n2 DATE 1901\n2 PLAC Trier\n1 RESI\n2 PLAC Trier", ['residence 1901 @Trier|0|0|0']];
+        yield 'residence with text' => ["1 RESI Age: 5\n2 PLAC Trier", ['residence Age: 5 @Trier|0|0|0']];
         yield 'residence with only a text' => ['1 RESI Age: 5', [], 'RESI: Age: 5 (GEDCOM: RESI)'];
-        yield 'residence with address' => ["1 RESI\n2 DATE 1901\n2 ADDR Weg 1", ['residence 1901'], '', 'address', 'Weg 1'];
+        yield 'residence with address' => ["1 RESI\n2 DATE 1901\n2 ADDR Weg 1", ['residence Weg 1 1901']];
+        yield 'residence with city' => ["1 RESI\n2 ADDR Weg 1\n3 CITY Trier\n3 POST 01067", ['residence Weg 1, 01067 @Trier|0|0|0']];
+        yield 'residence with the zip code of the place' => ["1 RESI\n2 ADDR Weg 1\n3 CITY Trier\n3 POST 54290", ['residence Weg 1 @Trier|54290|0|0']];
+        yield 'residence with place and city' => ["1 RESI\n2 PLAC Trier, Deutschland\n2 ADDR Weg 1\n3 CITY Trier\n3 POST 54290", ['residence Weg 1, 54290 @Trier|0|54|0']];
+        yield 'residence with place and another city' => ["1 RESI\n2 PLAC Wadern\n2 ADDR Weg 1\n3 CITY Trier\n2 PHON 1", ['residence Weg 1, Trier @Wadern|0|0|0'], '', 'phone', '1'];
+        yield 'coordinates of a residence' => ["1 RESI\n2 ADDR Weg 1\n3 MAP\n4 LATI N49.5\n4 LONG W6.5", ['residence Weg 1 # 49.5, -6.5']];
+        yield 'current address and its place' => ["1 RESI\n2 PLAC Trier\n1 RESI\n2 TYPE current address\n2 PLAC Trier\n2 ADDR Weg 1", [], '', 'address', 'Weg 1'];
+        yield 'address that is not in use' => ["1 RESI\n2 _INUSE N\n2 PLAC Trier\n2 ADDR Weg 1\n3 CITY Trier", [], '', 'address', 'Weg 1'];
         yield 'long text' => ["1 GRAD " . $long . "\n2 DATE 1901", ['graduation 1901 # ' . $long]];
         yield 'unknown date' => ["1 EMIG\n2 DATE long ago", ['emigration # Emigration, Date: long ago (GEDCOM: EMIG.DATE)']];
         yield 'source' => ["1 EMIG\n2 SOUR List\n3 PAGE 5", ['emigration']];

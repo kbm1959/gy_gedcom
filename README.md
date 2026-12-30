@@ -52,7 +52,8 @@ How the data is written:
 | Couple that is not married | `FAM` with `_STAT NOT MARRIED` and without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
 | Further relation "Pflegevater", "Pflegemutter", "Adoptivvater", "Adoptivmutter" | `FAMC` with `PEDI foster` or `adopted`; `ASSO` if the child already belongs to this family. `_PARENT` contains the original comment of each parent if it differs from the standard. |
 | Other further relations | `ASSO` |
-| Life location, address | `RESI` with `PLAC` and `ADDR`; "Address in use" as `TYPE current address` |
+| Address | `RESI` with `PLAC` and `ADDR`; "Address in use" as `TYPE current address`, otherwise `_INUSE N` |
+| Event "Residence" (living places, former addresses) | `RESI` with `PLAC` and `DATE`; the street is in `TYPE`. The street of living people is only exported with their contact data. |
 | Place | `PLAC` as "City, Region, Country" and a link to a `_LOC` record |
 | All fields of a place | one `_LOC` record per place with `_CITY`, `_REGION`, `_COUNTRY`, `_POST`, `MAP`, `NOTE` and `_LINK`. The records of the region and the country are linked as in the GEDCOM-L addendum. |
 | Region and country of a place | additionally `_REGION` and `_COUNTRY` below `PLAC`, with the local names of `static_info_tables`; `STAE` and `CTRY` in an address |
@@ -102,8 +103,10 @@ new fields of a source, the table for source details and the source of the name 
 - Events with a date, place or source become events of the person or the couple. Without them they go to the comment. The type is found
   by the tag, for general events (`EVEN`, `FACT`) by the label or key of the type. Everything else gets the type "Other" with its name.
   If the file is for an existing folder, the types of this folder count.
-- Profession, education and life location are still filled. If one of them has a date or source, there is an event in addition (for
-  the profession and education also if it has a place).
+- Profession and education are still filled. If one of them has a date, place or source, there is an event in addition.
+- Only the current address (`TYPE current address`, or `ADDR` directly at the person) and an address with `_INUSE N` fill the address
+  fields. All other `RESI` become events of the type "Residence", with the street as text. A residence that only repeats the place of the current address or of
+  another residence is left out.
 - Files of this extension contain region and country separately, so both are restored exactly. In other files, they are
   recognized by their names at the end of the place.
 - States of the USA and Canada are also recognized by their code ("Dallas, TX", "Hyannis Port, Mass."), if the file clearly contains
@@ -181,6 +184,7 @@ People are recognized in this order:
 - People without name and relatives can not be recognized. They are left out unless you select "New person".
 - Hidden people of the family tree are compared, too, and marked as hidden.
 - Data that is missing or less exact in the file is not listed. "More exact" is for example "12 MAR 1850" instead of "1850".
+- A residence without date, street and source is not listed if the person already has a residence or the current address there.
 - Places are the same if the first part is the same. The zip code of an address is compared separately. A new city brings its zip
   code along, and a new city or street its coordinates.
 

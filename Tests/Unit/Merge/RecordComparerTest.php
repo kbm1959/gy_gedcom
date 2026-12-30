@@ -77,6 +77,9 @@ final class RecordComparerTest extends TestCase
     {
         yield 'same' => ["1 EMIG\n2 TYPE by ship\n2 DATE 1880\n2 NOTE Known line.", []];
         yield 'less exact' => ["1 EMIG\n2 DATE ABT 1880", []];
+        yield 'place of the current address' => ["1 RESI\n2 PLAC Wadern", []];
+        yield 'residence in a country without a city' => ["1 RESI\n2 PLAC Deutschland\n3 _LOC @L@\n0 @L@ _LOC\n1 NAME Deutschland\n1 _COUNTRY Deutschland", []];
+        yield 'other residence' => ["1 RESI\n2 PLAC Trier\n1 RESI\n2 PLAC Wadern\n2 DATE 1880", ['newEvent addition:  > Residence, Trier', 'newEvent addition:  > Residence, 1880, Wadern']];
         yield 'more exact' => ["1 EMIG\n2 TYPE by ship from Bremen\n2 DATE MAY 1880\n2 PLAC Trier\n2 SOUR List\n2 NOTE new line", [
             'event moreExact: 1880 > MAY 1880', 'event_location addition:  > Trier', 'event_source addition:  > List',
             'event_text moreExact: By ship > by ship from Bremen', 'comment addition:  > new line',
@@ -252,20 +255,26 @@ final class RecordComparerTest extends TestCase
             }
         }
         $event = ['event_name' => ''] + array_fill_keys(array_map(static fn (string $part): string => 'event_' . $part, ['day', 'month', 'year', 'day_two', 'month_two', 'year_two', 'precision']), 0) + ['event_location' => '', 'event_source' => ''];
-        $person = $events + array_fill_keys(['title', 'nickname', 'life_location', 'city', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother'], '');
+        $person = $events + array_fill_keys(['title', 'nickname', 'city', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother', 'address_in_use'], '');
         $tree = new FamilyTree(
             [
-                1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.', 'address' => 'Weg 1', 'city' => '5'] + $person,
+                1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.', 'address' => 'Weg 1', 'address_in_use' => 1, 'city' => '5'] + $person,
                 2 => ['uid' => 2, 'gender' => 'm', 'birth_name' => '2', 'profession' => '', 'comment' => '', 'address' => 'Weg 1', 'address_zip' => '54290', 'address_latitude' => '49.5', 'address_longitude' => '6,5'] + $person,
             ],
             [9 => ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
             [],
-            [5 => ['uid' => 5, 'city' => 'Wadern', 'zip' => 66687, 'region_name' => 'Saarland', 'country_name' => 'Deutschland']],
+            [
+                5 => ['uid' => 5, 'city' => 'Wadern', 'zip' => 66687, 'region_name' => 'Saarland', 'country_name' => 'Deutschland'],
+                7 => ['uid' => 7, 'city' => '', 'zip' => 0, 'region' => 0, 'country' => 54, 'region_name' => '', 'country_name' => 'Deutschland'],
+            ],
             [6 => ['uid' => 6, 'source' => 'Book', 'author' => 'Anna', 'archive' => 'Trier']],
             ['surnames' => [1 => 'Eisen', 2 => 'Selmer'], 'givennames' => [1 => 'Anna', 2 => 'Peter'], 'profession' => [1 => 'Köchin']],
             ['first_name' => [1 => [1], 2 => [2]]],
             events: [
-                EventTypes::PERSON => [1 => [['uid' => 20, 'event_type' => 'emigration', 'event_text' => 'By ship', 'event_year' => 1880, 'comment' => 'Known line.'] + $event]],
+                EventTypes::PERSON => [1 => [
+                    ['uid' => 20, 'event_type' => 'emigration', 'event_text' => 'By ship', 'event_year' => 1880, 'comment' => 'Known line.'] + $event,
+                    ['uid' => 22, 'event_type' => 'residence', 'event_text' => '', 'comment' => '', 'event_location' => '7'] + $event,
+                ]],
                 EventTypes::COUPLE => [9 => [['uid' => 21, 'event_type' => 'engagement', 'event_text' => '', 'event_year' => 1869, 'comment' => ''] + $event]],
             ],
             eventTypes: TestEnvironment::eventTypes(),

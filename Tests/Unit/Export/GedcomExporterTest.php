@@ -167,6 +167,31 @@ final class GedcomExporterTest extends TestCase
         }
     }
 
+    public function testResidences(): void
+    {
+        $tree = $this->buildTree();
+        $residence = ['event_type' => 'residence', 'event_name' => '', 'comment' => ''] + $this->event('event');
+        $events = [EventTypes::PERSON => [
+            4 => [['uid' => 1, 'event_text' => 'Weg 9, 01067', 'event_location' => '4'] + $residence, ['uid' => 2, 'event_text' => '', 'event_location' => '4', 'event_year' => 1995] + $residence],
+            2 => [['uid' => 3, 'event_text' => '', 'event_location' => '4'] + $residence],
+        ]];
+        $tree = new FamilyTree($tree->people, [], [], $tree->locations, $tree->sources, $tree->names, $tree->links, events: $events, eventTypes: TestEnvironment::eventTypes());
+
+        // Person 4 is alive, so the street is private.
+        $private = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete))->content;
+        self::assertStringNotContainsString('Weg 9', $private);
+        $this->assertLines("1 RESI\n2 _TYPE residence\n2 PLAC Wadern", $private);
+
+        foreach (GedcomVersion::cases() as $version) {
+            $plan = $this->exportAndRead($tree, $version);
+            self::assertSame(['Weg 9, 01067', ''], array_map(static fn (RecordDraft $event): string => (string)$event->fields['event_text'], $plan->people['I4']->events));
+            self::assertSame(1995, $plan->people['I4']->events[1]->fields['event_year']);
+            self::assertCount(1, $plan->people['I2']->events);
+            self::assertSame([], $plan->people['I1']->events);
+            self::assertCount(1, $plan->places);
+        }
+    }
+
     public function testNothingIsLostAfterTheImport(): void
     {
         $tree = $this->buildTree();
@@ -257,7 +282,7 @@ final class GedcomExporterTest extends TestCase
             }
             // The fields of the person stay as they were.
             self::assertSame(['Magd'], $plan->people['I1']->references['profession']['keys']);
-            self::assertCount(1, $plan->people['I1']->references['life_location']['keys']);
+            self::assertCount(1, $plan->people['I1']->references['city']['keys']);
             self::assertArrayNotHasKey('education', $plan->people['I1']->fields);
             self::assertSame(1870, $plan->marriages[0]->fields['marriage_year']);
         }
@@ -774,7 +799,7 @@ final class GedcomExporterTest extends TestCase
                 1 => $this->person(1, [
                     'gender' => 'f', 'birth_name' => '1', 'nickname' => 'Anni', 'birth_year' => 1850, 'birth_precision' => 3, 'birth_location' => '4',
                     'birth_source' => 'tx_genealogy_domain_model_source_7', 'death_reason' => 'Fieber', 'profession' => '1', 'denomination' => '1',
-                    'life_location' => '4', 'city' => '4', 'address' => 'Weg 1', 'address_in_use' => 1, 'phone' => '0123',
+                    'city' => '4', 'address' => 'Weg 1', 'address_in_use' => 1, 'phone' => '0123',
                     'email' => 'a@b.de', 'source_general' => "Tante\r\n", 'comment' => "one\r\ntwo",
                 ]),
                 2 => $this->person(2, ['gender' => 'm', 'birth_name' => '2', 'death_year' => 1900]),
@@ -804,7 +829,7 @@ final class GedcomExporterTest extends TestCase
     private function person(int $uid, array $values = []): array
     {
         $person = ['uid' => $uid, 'label_name' => 'Person ' . $uid, 'gender' => 'f', 'mother' => '', 'father' => '', 'image' => 0, 'media' => 0, 'address_in_use' => 0];
-        $texts = ['birth_name', 'nickname', 'death_reason', 'profession', 'denomination', 'education', 'life_location', 'city', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'source_general', 'comment'];
+        $texts = ['birth_name', 'nickname', 'death_reason', 'profession', 'denomination', 'education', 'city', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'source_general', 'comment'];
 
         return [...$person, ...array_fill_keys($texts, ''), ...$this->event('birth'), ...$this->event('baptism'), ...$this->event('death'), ...$this->event('burial'), ...$values];
     }

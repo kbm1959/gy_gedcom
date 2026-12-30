@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Merge;
 
+use KBM\Genealogy\Domain\Address;
 use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
+use KBM\GyGedcom\Import\ImportPlanBuilder;
 use KBM\GyGedcom\Import\ImportWriter;
 use KBM\GyGedcom\Import\PhotoMatcher;
 use KBM\GyGedcom\Import\RecordDraft;
@@ -105,7 +107,6 @@ final class RecordComparer
             $this->addChange($id, 'deceased', ChangeKind::Addition, '', 'Y');
         }
 
-        $this->compareLifeLocations($id, $draft, $this->getTreePlaces($person['life_location']));
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
         $this->compareText($id, 'denomination', $draft->getKey('denomination'), $this->tree->getName('denomination', $person['denomination']));
         $furtherNames = array_map(fn (array $row): string => $this->nameComparer->normalize($this->joinName($row)), $this->tree->furtherNames[$uid] ?? []);
@@ -384,15 +385,19 @@ final class RecordComparer
             array_map(fn (RecordDraft $event): array => ['fields' => $event->fields, 'place' => $this->getPlanPlace($event->getKey('event_location'))], $draft->events),
             array_map(fn (array $row): array => ['fields' => $row, 'place' => $this->getTreePlaces($row['event_location'])[0] ?? ''], $rows)
         );
+        $address = $table === 'person' && (int)$this->tree->people[$uid]['address_in_use'] === 1 ? $this->getTreePlaces($this->tree->people[$uid]['city'])[0] ?? '' : '';
         foreach ($draft->events as $index => $event) {
             if (!isset($same[$index])) {
+                if (ImportPlanBuilder::isOnlyLivingPlace($event) && $this->isKnownLivingPlace($this->describePlanPlace($event->getKey('event_location')), $address, $rows)) {
+                    continue;
+                }
                 $row = isset($similar[$index]) ? $rows[$similar[$index]] : null;
                 $this->changes[$id][] = new Change(
                     ($table === 'marriage' ? 'm' . $uid . '-' : '') . 'v' . $index,
                     $row === null ? 'newEvent' : 'similarEvent',
                     $row === null ? ChangeKind::Addition : ChangeKind::Difference,
                     $row === null ? '' : $this->describeEvent($kind, $row, $this->getTreePlaces($row['event_location'])[0] ?? ''),
-                    $this->describeEvent($kind, $event->fields, $this->getPlanPlace($event->getKey('event_location'))),
+                    $this->describeEvent($kind, $event->fields, $this->describePlanPlace($event->getKey('event_location'))),
                     $partner,
                     $table,
                     $uid,
@@ -414,6 +419,21 @@ final class RecordComparer
             }
             $this->compareLines($id, 'comment', (string)($event->fields['comment'] ?? ''), (string)$row['comment'], $detail);
         }
+    }
+
+    /**
+     * Returns whether the current address or a residence of the family tree already has this place.
+     *
+     * @param list<array<string, mixed>> $rows Events of the person
+     */
+    private function isKnownLivingPlace(string $place, string $address, array $rows): bool
+    {
+        $places = [$address];
+        foreach ($rows as $row) {
+            $places[] = $row['event_type'] === Address::RESIDENCE ? $this->getTreePlaces($row['event_location'])[0] ?? '' : '';
+        }
+
+        return array_filter($places, fn (string $known): bool => $known !== '' && $this->nameComparer->isSamePlace($place, $known)) !== [];
     }
 
     /**
@@ -524,24 +544,27 @@ final class RecordComparer
         }
     }
 
-    /**
-     * @param list<string> $treePlaces
-     */
-    private function compareLifeLocations(int|string $id, RecordDraft $draft, array $treePlaces): void
-    {
-        $new = [];
-        foreach ($draft->references['life_location']['keys'] ?? [] as $key) {
-            $place = $this->getPlanPlace($key);
-            if (array_filter($treePlaces, fn (string $other): bool => $this->nameComparer->isSamePlace($place, $other)) === []) {
-                $new[$key] = $place;
-            }
-        }
-        $this->compareItems($id, 'life_location', $new, $treePlaces);
-    }
-
     private function getPlanPlace(string $key): string
     {
         return (string)($this->plan->places[$key]->fields['city'] ?? '');
+    }
+
+    /**
+     * Returns the name of a place in the file, also if it is only a country or region that the family tree has as a place.
+     */
+    private function describePlanPlace(string $key): string
+    {
+        $fields = $this->plan->places[$key]->fields ?? [];
+        if ($fields === [] || (string)$fields['city'] !== '') {
+            return $this->getPlanPlace($key);
+        }
+        foreach ($this->tree->locations as $uid => $row) {
+            if ((string)$row['city'] === '' && (int)$row['country'] === (int)($fields['country'] ?? 0) && (int)$row['region'] === (int)($fields['region'] ?? 0)) {
+                return $this->getTreePlaces($uid)[0] ?? '';
+            }
+        }
+
+        return '';
     }
 
     /**

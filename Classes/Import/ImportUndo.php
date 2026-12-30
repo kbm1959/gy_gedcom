@@ -33,7 +33,7 @@ final class ImportUndo
     private const SHARED_TABLES = [
         'surnames' => ['person' => ['birth_name'], 'marriage' => ['m_marriage_name', 'f_marriage_name']],
         'location' => [
-            'person' => ['birth_location', 'baptism_location', 'death_location', 'burial_location', 'city', 'life_location'],
+            'person' => ['birth_location', 'baptism_location', 'death_location', 'burial_location', 'city'],
             'marriage' => ['marriage_location', 'divorce_location'],
             'event' => ['event_location'],
         ],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KBM\GyGedcom\Import;
 
+use KBM\Genealogy\Domain\Address;
 use KBM\Genealogy\Domain\SourceDetails;
 use KBM\GyGedcom\Export\FamilyBuilder;
 use KBM\GyGedcom\Export\GedcomExporter;
@@ -62,6 +63,10 @@ final class ImportPlanBuilder
     private array $placeKeys = [];
     /** @var array<string, list<array{person:RecordDraft, place:RecordDraft}>> Addresses by key of their place without zip code */
     private array $cities = [];
+    /** @var array<int, true> Residences that are the address of the person, by id of the object */
+    private array $currentAddresses = [];
+    /** @var list<array{event:RecordDraft, address:RecordDraft}> Events with an address */
+    private array $residences = [];
     /** Whether codes like "CA" at the end of a place stand for a state */
     private bool $withStateCodes = false;
 
@@ -83,7 +88,7 @@ final class ImportPlanBuilder
         $this->nameTypes = $nameTypes;
         $this->plan = new ImportPlan();
         $this->plan->isOwnFile = $document->getHeader()->getValue('SOUR') === GedcomExporter::PROGRAM;
-        $this->used = $this->placeKeys = $this->cities = [];
+        $this->used = $this->placeKeys = $this->cities = $this->currentAddresses = $this->residences = [];
         $this->withStateCodes = $countries->usesStateCodes($this->findEndsOfPlaces($document->records));
 
         foreach ($document->getRecords('SOUR') as $source) {
@@ -127,6 +132,7 @@ final class ImportPlanBuilder
         }
 
         $this->addCities();
+        $this->completeResidences();
         $this->addTerms();
 
         return $this->plan;
@@ -400,15 +406,12 @@ final class ImportPlanBuilder
                 // Other texts have no field at the person. They belong to an event or the comment.
                 $this->use($residence);
             }
-            $place = $residence->first('PLAC');
-            if ($place !== null) {
-                $this->addPlace($draft, 'life_location', $place);
+            $isCurrent = $residence->getValue('TYPE') === 'current address';
+            if ($residence->first('ADDR') !== null && ($isCurrent || $residence->getValue('_INUSE') === 'N')) {
+                $this->take($residence, $isCurrent ? 'TYPE' : '_INUSE');
+                $this->addCurrentAddress($draft, $residence, $isCurrent);
             }
-            if ($residence->getValue('TYPE') === 'current address' && $residence->first('ADDR') !== null) {
-                $this->take($residence, 'TYPE');
-                $draft->fields['address_in_use'] = 1;
-            }
-            $this->addContacts($draft, $residence);
+            $this->addPhoneNumbers($draft, $residence);
         }
         if ($this->take($person, '_INUSE') === 'Y') {
             $draft->fields['address_in_use'] = 1;
@@ -760,12 +763,8 @@ final class ImportPlanBuilder
         }
         $isKnown = $isGeneral || in_array($node->tag, self::EVENT_TAGS[$kind], true) || $this->eventTypes->findByTag($kind, $node->tag) !== null;
         $details = array_filter($node->all('DATE', 'PLAC', 'SOUR'), static fn (GedcomNode $detail): bool => trim($detail->value) !== '' || $detail->pointer !== '');
-        if ($node->tag === 'RESI' && $this->getEventText($node) === '') {
-            // The place alone is already a life location.
-            $details = array_filter($details, static fn (GedcomNode $detail): bool => $detail->tag !== 'PLAC');
-        }
 
-        return $isKnown && $details !== [];
+        return $isKnown && ($details !== [] || ($node->tag === 'RESI' && $node->first('ADDR') !== null)) && !isset($this->currentAddresses[spl_object_id($node)]);
     }
 
     private function createEvent(string $kind, GedcomNode $node, string $recordTag): RecordDraft
@@ -796,11 +795,86 @@ final class ImportPlanBuilder
         $event->addText('comment', $isShort ? '' : $text);
 
         $this->addEvent($event, 'event', $node, $recordTag);
+        $address = $node->tag === 'RESI' ? $node->first('ADDR') : null;
+        if ($address !== null) {
+            $this->addFormerAddress($event, $address);
+        }
         $this->addNotes($event, 'comment', $node);
         $this->addRest($event, 'comment', $node, [$node->tag], $recordTag);
         $this->useAll($node);
 
         return $event;
+    }
+
+    /**
+     * Reads the address of a residence. Its text needs the zip codes of all places, see completeResidences().
+     */
+    private function addFormerAddress(RecordDraft $event, GedcomNode $node): void
+    {
+        $address = new RecordDraft();
+        $this->addAddress($address, $node);
+        $this->residences[] = ['event' => $event, 'address' => $address];
+        $city = $this->findCity($address);
+        if ($event->getKey('event_location') !== '' && $city !== null) {
+            // The place of the event is more exact.
+            [$key, $index] = $city;
+            $name = (string)$this->cities[$key][$index]['place']->fields['city'];
+            unset($this->cities[$key][$index]);
+            $this->cities = array_filter($this->cities);
+            if (!str_contains(mb_strtolower((string)$this->plan->places[$event->getKey('event_location')]->fields['city']), mb_strtolower($name))) {
+                $address->addText('address', $name);
+            }
+        }
+        if (isset($address->fields['address_latitude'])) {
+            // Events have no coordinates of their own.
+            $event->addText('comment', $address->fields['address_latitude'] . ', ' . $address->fields['address_longitude']);
+        }
+    }
+
+    /**
+     * Gives the residences the place and the text of their address, and removes those that tell nothing new.
+     */
+    private function completeResidences(): void
+    {
+        foreach ($this->residences as ['event' => $event, 'address' => $address]) {
+            $city = $address->getKey('city');
+            if ($city !== '' && $event->getKey('event_location') === '') {
+                $event->refer('event_location', 'location', $city);
+            }
+            $zip = (string)($address->fields['address_zip'] ?? '');
+            $place = $this->plan->places[$event->getKey('event_location')] ?? null;
+            $text = Address::buildEventText((string)$address->fields['address'], $zip === (string)($place->fields['zip'] ?? '') ? '' : $zip);
+            $texts = array_filter([(string)$event->fields['event_text'], $text], static fn (string $part): bool => $part !== '');
+            $event->fields['event_text'] = $this->shorten(implode(', ', $texts), self::MAX_NAME_LENGTH);
+        }
+
+        foreach ($this->plan->people as $person) {
+            $known = ($person->fields['address_in_use'] ?? 0) === 1 ? [$person->getKey('city') => true] : [];
+            foreach ($person->events as $event) {
+                if (($event->fields['event_type'] ?? '') === Address::RESIDENCE && !self::isOnlyLivingPlace($event)) {
+                    $known[$event->getKey('event_location')] = true;
+                }
+            }
+            foreach ($person->events as $index => $event) {
+                if (self::isOnlyLivingPlace($event)) {
+                    if (isset($known[$event->getKey('event_location')])) {
+                        unset($person->events[$index]);
+                    }
+                    $known[$event->getKey('event_location')] = true;
+                }
+            }
+            $person->events = array_values($person->events);
+        }
+    }
+
+    /**
+     * Returns whether an event only tells where a person lived.
+     */
+    public static function isOnlyLivingPlace(RecordDraft $event): bool
+    {
+        $fields = array_filter(array_diff_key($event->fields, ['event_type' => true]), static fn (int|string $value): bool => $value !== '' && $value !== 0);
+
+        return ($event->fields['event_type'] ?? '') === Address::RESIDENCE && $fields === [] && array_keys($event->references) === ['event_location'] && $event->sourceDetails === [];
     }
 
     /**
@@ -1054,6 +1128,53 @@ final class ImportPlanBuilder
         if ($address !== null && !isset($draft->fields['address'])) {
             $this->addAddress($draft, $address);
         }
+        $this->addPhoneNumbers($draft, $parent);
+    }
+
+    /**
+     * Reads an address for the fields of the person. All other residences are events, see addEvents().
+     */
+    private function addCurrentAddress(RecordDraft $draft, GedcomNode $residence, bool $isInUse): void
+    {
+        if (isset($draft->fields['address'])) {
+            return;
+        }
+        $this->currentAddresses[spl_object_id($residence)] = true;
+        if ($isInUse) {
+            $draft->fields['address_in_use'] = 1;
+        }
+        /** @var GedcomNode $address */
+        $address = $residence->first('ADDR');
+        $this->addAddress($draft, $address);
+        $place = $residence->first('PLAC');
+        if ($place !== null && $this->findCity($draft) === null && !isset($draft->references['city'])) {
+            $this->addPlace($draft, 'city', $place);
+        } elseif ($place !== null) {
+            // It repeats the city of the address.
+            $this->useAll($place);
+        }
+    }
+
+    /**
+     * Returns the position of the address of a person or event in the list of cities.
+     *
+     * @return array{string, int}|null
+     */
+    private function findCity(RecordDraft $draft): ?array
+    {
+        foreach ($this->cities as $key => $addresses) {
+            foreach ($addresses as $index => $address) {
+                if ($address['person'] === $draft) {
+                    return [(string)$key, $index];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function addPhoneNumbers(RecordDraft $draft, GedcomNode $parent): void
+    {
         foreach ($parent->all('PHON') as $node) {
             $number = $this->toLine($node->value);
             $type = $node->getValue('_TYPE');

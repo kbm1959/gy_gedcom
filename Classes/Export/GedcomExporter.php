@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Export;
 
 use KBM\Genealogy\Domain\SourceDetails;
+use KBM\Genealogy\Domain\Address;
 use KBM\GyGedcom\Gedcom\DateFormatter;
 use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\DatePrecision;
@@ -27,7 +28,8 @@ use KBM\GyGedcom\Tree\NameTypes;
  * _ALT is the alternative text of a photo and _TAKEN its date. Below the link from a person to a photo, _USE tells that the
  * file is not in the field for photos. _TITLE, _CAPTION, _ALT and _CROP are only there if they differ for this person.
  * Below a source, _LINK is its link, which is also the last line of the note, and "_USE text" tells that the source exists only as
- * text at people. _TYPE below a phone number is "phone" or "mobile". _INUSE tells that the address is in use if there is no address.
+ * text at people. _TYPE below a phone number is "phone" or "mobile". _INUSE is "N" below an address that is not in use,
+ * and "Y" at a person whose address is in use, but empty.
  *
  * _LOC is a record for a place, as defined by the German group GEDCOM-L. _CITY, _REGION, _COUNTRY and _LINK are additions to it.
  * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession.
@@ -479,6 +481,11 @@ final class GedcomExporter
             $type = (string)$event['event_type'] ?: EventTypes::OTHER;
             $tag = $types->getTag($kind, $type);
             $text = $this->toLine((string)$event['event_text']);
+            if ($type === Address::RESIDENCE && $text !== '' && !$this->options->withContacts && isset($this->living[$uid])) {
+                // It is the street of a former address.
+                $text = '';
+                $this->addRemark('contacts');
+            }
             $details = $this->buildEvent($tag, $event, 'event', $label)->children;
             $isText = in_array($tag, self::TEXT_TAGS, true);
             $isConfirmed = !$isText && array_filter($details, static fn (GedcomNode $node): bool => in_array($node->tag, ['DATE', 'PLAC'], true)) === [];
@@ -818,19 +825,13 @@ final class GedcomExporter
     }
 
     /**
-     * Places where a person lived, and the address
+     * The address, phone numbers and the email address. Former addresses are events.
      *
      * @param array<string, mixed> $person
      */
     private function addResidences(GedcomNode $record, array $person): void
     {
         $uid = (int)$person['uid'];
-        $residences = [];
-        foreach (FamilyTree::getUids($person['life_location']) as $location) {
-            $residences[$location] = new GedcomNode('RESI');
-            $this->addPlace($residences[$location], $location);
-        }
-
         $cityUid = FamilyTree::getUid($person['city']);
         $city = $this->tree->locations[$cityUid] ?? null;
         $contact = new GedcomNode('RESI');
@@ -839,8 +840,13 @@ final class GedcomExporter
         $text = $this->join("\n", $person['address'], $this->join(' ', $zip, $city === null ? '' : (trim((string)$city['city']) ?: trim((string)$city['region_name']) ?: $city['country_name'])));
         if ($text !== '') {
             if ($this->options->withContacts || !isset($this->living[$uid])) {
+                // Many programs only show the place, not the address.
+                $this->addPlace($contact, $cityUid);
                 if ((int)$person['address_in_use'] === 1) {
                     $contact->add('TYPE', 'current address');
+                } else {
+                    // Without it, the import would take the address for a former one, which is an event.
+                    $contact->add('_INUSE', 'N');
                 }
                 $address = $contact->add('ADDR', $text);
                 if ($city !== null) {
@@ -874,17 +880,8 @@ final class GedcomExporter
             }
         }
 
-        if ($contact->children !== [] && isset($residences[$cityUid])) {
-            // Other programs show the place and the address as one entry then.
-            array_unshift($contact->children, ...$residences[$cityUid]->children);
-            $residences[$cityUid] = $contact;
-        } else {
-            $residences[] = $contact;
-        }
-        foreach ($residences as $residence) {
-            if ($residence->children !== []) {
-                $record->children[] = $residence;
-            }
+        if ($contact->children !== []) {
+            $record->children[] = $contact;
         }
     }
 

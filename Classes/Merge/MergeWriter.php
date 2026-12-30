@@ -33,7 +33,7 @@ final class MergeWriter
     private const DATE_PARTS = ['precision', 'day', 'month', 'year', 'day_two', 'month_two', 'year_two'];
     /** Fields with several records */
     private const LISTS = [
-        'life_location', 'profession', 'birth_name_source', 'birth_source', 'baptism_source', 'death_source', 'burial_source', 'marriage_source', 'divorce_source', 'event_source',
+        'profession', 'birth_name_source', 'birth_source', 'baptism_source', 'death_source', 'burial_source', 'marriage_source', 'divorce_source', 'event_source',
         'name_source',
     ];
     /** Fields that get the name of the file above the new text */

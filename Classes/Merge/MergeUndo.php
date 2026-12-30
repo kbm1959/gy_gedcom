@@ -19,6 +19,8 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
  */
 final class MergeUndo
 {
+    /** Merges of older versions may contain the living places, which are events now */
+    private const REMOVED_FIELD = 'life_location';
     private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
     /** Check boxes that belong to an event: they stay if somebody changed the event */
     private const FLAGS = ['married' => 'marriage', 'divorced' => 'divorce'];
@@ -185,6 +187,9 @@ final class MergeUndo
      */
     private function findOldValue(array $row, array $value): ?array
     {
+        if ($value['field'] === self::REMOVED_FIELD) {
+            return null;
+        }
         $isUnchanged = true;
         foreach ($value['new'] as $column => $new) {
             $isUnchanged = $isUnchanged && (string)$row[$column] === (string)$new;

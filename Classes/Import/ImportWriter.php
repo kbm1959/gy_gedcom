@@ -50,7 +50,7 @@ final class ImportWriter
     private const REFERENCE_FIELDS = [
         'person' => [
             'birth_name', 'birth_name_source', 'birth_location', 'birth_source', 'baptism_location', 'baptism_source', 'death_location', 'death_source',
-            'burial_location', 'burial_source', 'denomination', 'profession', 'city', 'life_location', 'mother', 'father',
+            'burial_location', 'burial_source', 'denomination', 'profession', 'city', 'mother', 'father',
         ],
         'marriage' => ['m_marriage_name', 'f_marriage_name', 'marriage_location', 'marriage_source', 'divorce_location', 'divorce_source', 'self', 'spouse'],
         'furtherrelation' => ['rself', 'relation'],
