@@ -1,0 +1,15 @@
+<svg id="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+	<g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+		<g stroke="currentColor" opacity=".4">
+			<path d="M32 20v4M16 27v-3h32v3"/>
+		</g>
+		<g stroke="currentColor">
+			<circle cx="32" cy="14" r="5" fill="currentColor" stroke="none"/>
+			<circle cx="16" cy="33" r="5" fill="currentColor" stroke="none"/>
+			<circle cx="48" cy="33" r="5" fill="currentColor" stroke="none"/>
+		</g>
+		<g stroke="var(--icon-color-accent, #ff8700)">
+			<path d="M23 44v8M17 47l6 6 6-6M41 53v-9M35 49l6-6 6 6"/>
+		</g>
+	</g>
+</svg>
