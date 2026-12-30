@@ -109,6 +109,29 @@ final class ImportPlanBuilderTest extends TestCase
         self::assertSame('Rosie', $people['I3']->fields['nickname']);
     }
 
+    #[DataProvider('callNames')]
+    public function testCallName(string $lines, string $callName, string $comment): void
+    {
+        $person = $this->plan("0 @1@ INDI\n" . $lines)->people['1'];
+
+        self::assertSame($callName, $person->fields['call_name'] ?? '');
+        self::assertSame($comment, $person->fields['comment'] ?? '');
+        self::assertCount(0, $person->furtherNames);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}> Lines, call name and comment
+     */
+    public static function callNames(): iterable
+    {
+        yield 'example of GEDCOM-L' => ["1 NAME Maria Elisabeth Johanna /Alt/\n2 _RUFNAME Elisabeth", 'Elisabeth', ''];
+        yield 'other spelling' => ["1 NAME Maria Elisabeth /Alt/\n2 GIVN Maria Elisabeth\n2 RUFNAME ELISABETH", 'Elisabeth', ''];
+        yield 'given name with a space' => ["1 NAME Anna Maria Rosa /Alt/\n2 GIVN Anna Maria Rosa\n2 _GIVN Anna Maria\n2 _GIVN Rosa\n2 _RUFNAME Anna Maria", 'Anna Maria', ''];
+        yield 'no given name' => ["1 NAME Maria Elisabeth /Alt/\n2 _RUFNAME Lisa", '', 'Name, _RUFNAME: Lisa (GEDCOM: NAME._RUFNAME)'];
+        yield 'empty' => ["1 NAME Maria Elisabeth /Alt/\n2 _RUFNAME", '', ''];
+        yield 'only the married name' => ["1 NAME Maria Elisabeth /Alt/\n2 TYPE married\n2 _RUFNAME Elisabeth", 'Elisabeth', 'Name: Maria Elisabeth /Alt/, married (GEDCOM: NAME)'];
+    }
+
     /**
      * @param list<string> $names
      */

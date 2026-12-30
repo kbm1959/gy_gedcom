@@ -37,6 +37,7 @@ How the data is written:
 |---|---|
 | Baptism | `CHR` |
 | Nickname | `NICK` below the name at birth |
+| Call name (Rufname) | `_RUFNAME` below the name at birth, as agreed by the group GEDCOM-L |
 | Title, name addition | `NPFX`, `NSFX`, several of them separated by commas |
 | Title of nobility (check box in the title record) | `TITL` at the person, not part of the name |
 | Name, title or name addition that contains the separator ("Anna Maria" as one given name) | additionally every part as `_GIVN`, `_NPFX` or `_NSFX` |
@@ -120,6 +121,7 @@ new fields of a source, the table for source details and the source of the name 
 - "DIV N" and "MARR N" mean that the couple is not divorced or not married.
 - A cremation is an event. Only if there is no type with the tag `CREM`, it fills the fields of a missing burial.
 - Empty names are ignored. A further name of the type "aka" like "Betty" becomes the nickname if there is none yet.
+- The call name (`_RUFNAME`) is only used if it is one of the given names. Otherwise it goes to the comment.
 - All other names of a person become further names. The type is found by `TYPE`. If it is unknown, the name gets the type "Other" and the
   comment keeps the type of the file. Names after a marriage still belong to the marriage.
 - Mobile numbers in files of other programs are recognized by their beginning (015, 016, 017).

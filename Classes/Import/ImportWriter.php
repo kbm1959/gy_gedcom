@@ -61,7 +61,7 @@ final class ImportWriter
     /** Fields of a source next to its title, comment and link */
     public const SOURCE_DETAILS = ['author', 'publication', 'archive', 'call_number'];
     private const TEXT_FIELDS = [
-        'person' => ['nickname', 'death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
+        'person' => ['call_name', 'nickname', 'death_reason', 'comment', 'address', 'education', 'source_general', 'phone', 'mobile', 'email'],
         'marriage' => ['m_comment'],
         'furtherrelation' => ['r_comment'],
         'event' => ['comment'],

@@ -110,6 +110,7 @@ final class RecordComparer
         $this->compareItems($id, 'profession', $this->getTexts($draft, 'profession'), $this->getTreeNames('profession', $person['profession']));
         $this->compareText($id, 'denomination', $draft->getKey('denomination'), $this->tree->getName('denomination', $person['denomination']));
         $furtherNames = array_map(fn (array $row): string => $this->nameComparer->normalize($this->joinName($row)), $this->tree->furtherNames[$uid] ?? []);
+        $this->compareCallName($id, $draft, $uid);
         foreach (self::TEXTS as $field) {
             $text = (string)($draft->fields[$field] ?? '');
             // The import uses short names as nickname, but the family tree may have them as further name.
@@ -595,6 +596,21 @@ final class RecordComparer
     private function getTreeNames(string $table, mixed $value): array
     {
         return array_map(fn (int $uid): string => $this->tree->names[$table][$uid] ?? '', FamilyTree::getUids($value));
+    }
+
+    /**
+     * The call name has to be one of the given names. It is left out if the family tree writes this name in another way,
+     * for example "Elisabet" instead of "Elisabeth".
+     */
+    private function compareCallName(int|string $id, RecordDraft $draft, int $uid): void
+    {
+        $callName = (string)($draft->fields['call_name'] ?? '');
+        $treeNames = $this->getNames('first_name', 'givennames', $uid);
+        $newNames = array_filter($this->changes[$id] ?? [], static fn (Change $change): bool => $change->field === 'first_name') === []
+            ? [] : $this->getTexts($draft, 'first_name');
+        if (in_array($callName, [...$treeNames, ...$newNames], true)) {
+            $this->compareText($id, 'call_name', $callName, (string)($this->tree->people[$uid]['call_name'] ?? ''));
+        }
     }
 
     private function compareText(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void

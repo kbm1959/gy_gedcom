@@ -310,6 +310,11 @@ final class GedcomExporter
             foreach (['NPFX' => implode(', ', $prefixes), 'GIVN' => $given, 'SURN' => $surname, 'NSFX' => implode(', ', $suffixes), 'NICK' => $nickname] as $tag => $part) {
                 $this->addText($name, $tag, $part);
             }
+            // Only one of the given names is allowed here (GEDCOM-L).
+            $callName = trim((string)($person['call_name'] ?? ''));
+            if ($callName !== '' && in_array($callName, $givenNames, true)) {
+                $name->add('_RUFNAME', $callName);
+            }
             foreach (['_NPFX' => [$prefixes, '/,/'], '_GIVN' => [$givenNames, '/[\s,]/u'], '_NSFX' => [$suffixes, '/,/']] as $tag => [$parts, $separator]) {
                 // The parts can not be recognized in the text if one of them contains the separator.
                 foreach (preg_grep($separator, $parts) === [] ? [] : $parts as $part) {

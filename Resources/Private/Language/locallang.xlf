@@ -636,6 +636,9 @@
 			<trans-unit id="merge.field.email" resname="merge.field.email">
 				<source>Email</source>
 			</trans-unit>
+			<trans-unit id="merge.field.call_name" resname="merge.field.call_name">
+				<source>Call name</source>
+			</trans-unit>
 			<trans-unit id="merge.field.nickname" resname="merge.field.nickname">
 				<source>Nickname</source>
 			</trans-unit>

@@ -26,6 +26,7 @@ final class RecordComparerTest extends TestCase
             0 @A@ INDI
             1 NAME Anna Maria /Eisen/
             2 NICK Anni
+            2 _RUFNAME Maria
             1 SEX F
             1 BIRT
             2 DATE 12 MAR 1850
@@ -53,6 +54,7 @@ final class RecordComparerTest extends TestCase
             'death difference: 1900 > 1901',
             'death_location addition:  > Trier',
             'profession addition: Köchin > Magd',
+            'call_name addition:  > Maria',
             'nickname addition:  > Anni',
             'comment addition:  > new line',
             'father addition:  > Jakob Eisen (+)',
@@ -122,6 +124,7 @@ final class RecordComparerTest extends TestCase
         ]];
         yield 'new names' => ["1 NAME Anna /Test/\n2 TYPE aka\n1 NAME anna /test/", ['newName addition:  > Auch bekannt als: Anna Test']];
         yield 'nickname is a further name' => ["1 NAME Annchen\n2 TYPE aka", []];
+        yield 'call name' => ["2 _RUFNAME Anna", ['call_name addition:  > Anna']];
         yield 'main name' => ["1 NAME anna /Eisen/", []];
     }
 
@@ -255,7 +258,7 @@ final class RecordComparerTest extends TestCase
             }
         }
         $event = ['event_name' => ''] + array_fill_keys(array_map(static fn (string $part): string => 'event_' . $part, ['day', 'month', 'year', 'day_two', 'month_two', 'year_two', 'precision']), 0) + ['event_location' => '', 'event_source' => ''];
-        $person = $events + array_fill_keys(['title', 'nickname', 'city', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother', 'address_in_use'], '');
+        $person = $events + array_fill_keys(['title', 'call_name', 'nickname', 'city', 'denomination', 'death_reason', 'address', 'address_zip', 'address_latitude', 'address_longitude', 'phone', 'mobile', 'email', 'education', 'source_general', 'father', 'mother', 'address_in_use'], '');
         $tree = new FamilyTree(
             [
                 1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.', 'address' => 'Weg 1', 'address_in_use' => 1, 'city' => '5'] + $person,

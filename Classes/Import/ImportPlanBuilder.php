@@ -499,6 +499,9 @@ final class ImportPlanBuilder
         foreach ($givenNames ?? preg_split('/[\s,]+/u', $given, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $givenName) {
             $this->addNameText($draft, 'first_name', 'givennames', $givenName);
         }
+        if ($nameNode !== null) {
+            $this->takeCallName($draft, $nameNode);
+        }
         foreach ($person->all('TITL') as $title) {
             $this->addName($draft, 'title', 'titles', $title);
             $text = $this->toLine($title->value);
@@ -508,6 +511,24 @@ final class ImportPlanBuilder
         }
 
         return $marriedNames;
+    }
+
+    /**
+     * The call name has to be one of the given names. Everything else goes to the comment, like all lines without a field.
+     */
+    private function takeCallName(RecordDraft $draft, GedcomNode $name): void
+    {
+        foreach (['_RUFNAME', 'RUFNAME'] as $tag) {
+            $callName = mb_strtolower($this->toLine($name->getValue($tag)));
+            foreach ($draft->references['first_name']['keys'] ?? [] as $givenName) {
+                if ($callName !== '' && mb_strtolower((string)$givenName) === $callName) {
+                    $this->take($name, $tag);
+                    $draft->fields['call_name'] = (string)$givenName;
+
+                    return;
+                }
+            }
+        }
     }
 
     /**
