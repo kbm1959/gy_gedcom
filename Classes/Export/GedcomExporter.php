@@ -17,6 +17,7 @@ use KBM\GyGedcom\Import\ImportPlanBuilder;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\NameTypes;
+use KBM\GyGedcom\Tree\WeddingTypes;
 
 /**
  * Converts a family tree to a GEDCOM file
@@ -36,7 +37,8 @@ use KBM\GyGedcom\Tree\NameTypes;
  * Some lines are only there if the normal line is ambiguous: _GIVN, _NPFX and _NSFX are the single parts of a name, _DATE the
  * fields of a date, _SEX the sex, _SORT the position in the list of partners, and _PARENT the text about a foster parent.
  * Below an event or a further name, _TYPE is the key of its type in genealogy. All further names have it, so they are never
- * mistaken for the name at birth, a married name or a nickname.
+ * mistaken for the name at birth, a married name or a nickname. _TEXT is the text of a further wedding, because TYPE already tells
+ * whether it is a civil or a church wedding.
  */
 final class GedcomExporter
 {
@@ -490,7 +492,8 @@ final class GedcomExporter
         $types = $this->tree->eventTypes;
         foreach ($this->tree->events[$kind][$uid] ?? [] as $event) {
             $type = (string)$event['event_type'] ?: EventTypes::OTHER;
-            $tag = $types->getTag($kind, $type);
+            $wedding = $kind === EventTypes::COUPLE ? WeddingTypes::findByEventType($type) : null;
+            $tag = $wedding === null ? $types->getTag($kind, $type) : WeddingTypes::TAG;
             $text = $this->toLine((string)$event['event_text']);
             if ($type === Address::RESIDENCE && $text !== '' && !$this->options->withContacts && isset($this->living[$uid])) {
                 // It is the street of a former address.
@@ -505,10 +508,13 @@ final class GedcomExporter
             if ($tag === EventTypes::GENERAL_TAG) {
                 $name = $type === EventTypes::OTHER ? $this->toLine((string)$event['event_name']) : '';
                 $node->add('TYPE', $name ?: $types->getLabel($kind, $type));
+            } elseif ($wedding !== null) {
+                $node->add('TYPE', WeddingTypes::getValue($wedding));
+                $this->addText($node, '_TEXT', $text);
             } elseif (!$isText) {
                 $this->addText($node, 'TYPE', $text);
             }
-            // Without it, the import could take the event for a field of the person or for another type.
+            // Without it, the import could take the event for a field of the person or the main wedding, or for another type.
             if (
                 $details === []
                 || in_array($tag, [EventTypes::GENERAL_TAG, ...self::FIELD_TAGS], true)
@@ -973,6 +979,10 @@ final class GedcomExporter
                 $partnership->add('TYPE', 'Partnership');
                 array_push($partnership->children, ...$node->children);
                 $node = $partnership;
+            }
+            $type = $event === 'marriage' && $isMarried ? WeddingTypes::getValue((string)($marriage['marriage_type'] ?? '')) : '';
+            if ($type !== '') {
+                array_unshift($node->children, new GedcomNode('TYPE', $type));
             }
             if ($node !== null) {
                 $record->children[] = $node;

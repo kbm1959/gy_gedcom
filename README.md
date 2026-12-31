@@ -52,6 +52,7 @@ How the data is written:
 | Order of the partners, if it is not the order of the weddings | `_SORT` below `FAMS` |
 | Parents without a marriage record | `FAM` with `_STAT UNKNOWN` |
 | Couple that is not married | `FAM` with `_STAT NOT MARRIED` and without `MARR`; date and place as `EVEN` with `TYPE Partnership` |
+| Civil or church wedding | `MARR` with `TYPE CIVIL` or `RELI`, as agreed by the group GEDCOM-L. The main wedding comes first. A second wedding (event of the couple) is a further `MARR` with `_TYPE`, its text is in `_TEXT`. |
 | Further relation "Pflegevater", "Pflegemutter", "Adoptivvater", "Adoptivmutter" | `FAMC` with `PEDI foster` or `adopted`; `ASSO` if the child already belongs to this family. `_PARENT` contains the original comment of each parent if it differs from the standard. |
 | Other further relations | `ASSO` |
 | Address | `RESI` with `PLAC` and `ADDR`; "Address in use" as `TYPE current address`, otherwise `_INUSE N` |
@@ -119,6 +120,9 @@ new fields of a source, the table for source details and the source of the name 
 - "England", "Scotland", "Wales" and "Northern Ireland" become the country United Kingdom, the name is kept in the comment of the place.
 - "1951/1952" becomes "between 1951 and 1952". With a day or month from January to March, it is the old way to count the
   beginning of the year; then the first year is used.
+- Civil and church weddings are recognized by the `TYPE` of `MARR`, also by words like "Religious", "Church wedding", "standesamtlich" or
+  "kirchliche Trauung". The first `MARR` is the main wedding, further ones with a known type become events of the couple. A general event
+  like "Religious wedding" becomes such an event, too. A further `MARR` without a known type goes to the comment.
 - "DIV N" and "MARR N" mean that the couple is not divorced or not married.
 - A cremation is an event. Only if there is no type with the tag `CREM`, it fills the fields of a missing burial.
 - Empty names are ignored. A further name of the type "aka" like "Betty" becomes the nickname if there is none yet.

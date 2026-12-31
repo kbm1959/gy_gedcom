@@ -939,6 +939,9 @@
 			<trans-unit id="merge.field.married" resname="merge.field.married">
 				<source>Married</source>
 			</trans-unit>
+			<trans-unit id="merge.field.marriage_type" resname="merge.field.marriage_type">
+				<source>Type of wedding</source>
+			</trans-unit>
 			<trans-unit id="merge.field.divorced" resname="merge.field.divorced">
 				<source>Divorced</source>
 			</trans-unit>

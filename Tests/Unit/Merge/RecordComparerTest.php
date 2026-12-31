@@ -245,11 +245,43 @@ final class RecordComparerTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $marriage
+     * @param array<string, int> $weddings
+     * @param list<string> $expected
+     */
+    #[DataProvider('weddings')]
+    public function testWeddings(array $marriage, array $weddings, string $lines, array $expected): void
+    {
+        $file = "0 @A@ INDI\n1 NAME Anna /Eisen/\n1 SEX F\n0 @B@ INDI\n1 NAME Peter /Selmer/\n1 SEX M\n0 @F1@ FAM\n1 HUSB @B@\n1 WIFE @A@\n" . $lines;
+
+        self::assertSame($expected, $this->compare($file, [], ['B' => 2], $marriage, $weddings)['otherChanges']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, int>, string, list<string>}>
+     */
+    public static function weddings(): iterable
+    {
+        $civil = ['marriage_type' => 'civil', 'marriage_year' => 1870];
+        $both = "1 MARR\n2 TYPE RELI\n2 DATE 1872\n1 MARR\n2 TYPE CIVIL\n2 DATE 1870";
+        yield 'new type' => [['marriage_year' => 1870], [], "1 MARR\n2 TYPE RELI\n2 DATE 1870", ['marriage_type addition:  > Church wedding']];
+        yield 'new date and type' => [[], [], "1 MARR\n2 TYPE CIVIL\n2 DATE 1870", ['marriage addition:  > 1870', 'marriage_type addition:  > Standesamt']];
+        yield 'other date' => [['marriage_year' => 1870], [], "1 MARR\n2 TYPE RELI\n2 DATE 1872", ['marriage difference: 1870 > 1872', 'marriage_type difference:  > Church wedding']];
+        yield 'same weddings in another order' => [$civil, ['church_wedding' => 1872], $both, []];
+        yield 'new church wedding' => [$civil, [], "1 MARR\n2 TYPE RELI\n2 DATE 1872", ['newEvent addition:  > Church wedding, 1872']];
+        yield 'one of them is new' => [$civil, [], $both, ['newEvent addition:  > Church wedding, 1872']];
+        yield 'main wedding of the tree without type' => [['marriage_year' => 1870], ['church_wedding' => 1872], "1 MARR\n2 TYPE RELI\n2 DATE 1872", []];
+        yield 'file without type' => [$civil, [], "1 MARR\n2 DATE 1870", []];
+    }
+
+    /**
      * @param list<string> $new
      * @param array<string, int> $matches
+     * @param array<string, mixed> $marriage Values of the marriage in the family tree
+     * @param array<string, int> $weddings Years of further weddings in the family tree by type
      * @return array{changes:list<string>, otherChanges:list<string>, newMarriages:int}
      */
-    private function compare(string $records, array $new = [], array $matches = []): array
+    private function compare(string $records, array $new = [], array $matches = [], array $marriage = [], array $weddings = []): array
     {
         $events = [];
         foreach (['birth', 'baptism', 'death', 'burial', 'marriage', 'divorce'] as $event) {
@@ -264,7 +296,7 @@ final class RecordComparerTest extends TestCase
                 1 => ['uid' => 1, 'gender' => 'f', 'birth_name' => '1', 'birth_year' => 1850, 'birth_location' => '5', 'death_year' => 1900, 'burial_year' => 1900, 'profession' => '1', 'comment' => 'Known line.', 'address' => 'Weg 1', 'address_in_use' => 1, 'city' => '5'] + $person,
                 2 => ['uid' => 2, 'gender' => 'm', 'birth_name' => '2', 'profession' => '', 'comment' => '', 'address' => 'Weg 1', 'address_zip' => '54290', 'address_latitude' => '49.5', 'address_longitude' => '6,5'] + $person,
             ],
-            [9 => ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
+            [9 => $marriage + ['uid' => 9, 'self' => '2', 'spouse' => '1', 'm_marriage_name' => '', 'f_marriage_name' => '', 'm_comment' => '', 'married' => 1, 'divorced' => 0] + $events],
             [],
             [
                 5 => ['uid' => 5, 'city' => 'Wadern', 'zip' => 66687, 'region_name' => 'Saarland', 'country_name' => 'Deutschland'],
@@ -278,7 +310,10 @@ final class RecordComparerTest extends TestCase
                     ['uid' => 20, 'event_type' => 'emigration', 'event_text' => 'By ship', 'event_year' => 1880, 'comment' => 'Known line.'] + $event,
                     ['uid' => 22, 'event_type' => 'residence', 'event_text' => '', 'comment' => '', 'event_location' => '7'] + $event,
                 ]],
-                EventTypes::COUPLE => [9 => [['uid' => 21, 'event_type' => 'engagement', 'event_text' => '', 'event_year' => 1869, 'comment' => ''] + $event]],
+                EventTypes::COUPLE => [9 => [
+                    ['uid' => 21, 'event_type' => 'engagement', 'event_text' => '', 'event_year' => 1869, 'comment' => ''] + $event,
+                    ...array_map(static fn (string $type, int $year): array => ['uid' => 23, 'event_type' => $type, 'event_text' => '', 'event_year' => $year, 'comment' => ''] + $event, array_keys($weddings), $weddings),
+                ]],
             ],
             eventTypes: TestEnvironment::eventTypes(),
             furtherNames: [1 => [

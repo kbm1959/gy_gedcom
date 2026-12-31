@@ -53,7 +53,10 @@ final class TestEnvironment
                 'residence' => ['Residence', 'RESI'], 'profession' => ['Profession', 'OCCU'], 'education' => ['Education', 'EDUC'],
                 'hunt' => ['Hunt', '_HUNT'], 'wrong' => ['Wrong tag', 'BIRT'], 'other' => ['Other', ''],
             ]),
-            EventTypes::COUPLE => $build(['engagement' => ['Engagement', 'ENGA'], 'separation' => ['Separation', ''], 'other' => ['Other', '']]),
+            EventTypes::COUPLE => $build([
+                'engagement' => ['Engagement', 'ENGA'], 'separation' => ['Separation', ''], 'other' => ['Other', ''],
+                'civil_wedding' => ['Standesamt', ''], 'church_wedding' => ['Church wedding', ''],
+            ]),
         ]);
     }
 

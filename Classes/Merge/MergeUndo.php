@@ -24,8 +24,8 @@ final class MergeUndo
     /** Merges of older versions may contain the living places, which are events now */
     private const REMOVED_FIELD = 'life_location';
     private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
-    /** Check boxes that belong to an event: they stay if somebody changed the event */
-    private const FLAGS = ['married' => 'marriage', 'divorced' => 'divorce'];
+    /** Fields that belong to an event: they stay if somebody changed the event */
+    private const FLAGS = ['married' => 'marriage', 'marriage_type' => 'marriage', 'divorced' => 'divorce'];
 
     public function __construct(private readonly ConnectionPool $connectionPool)
     {

@@ -470,6 +470,40 @@ final class GedcomExporterTest extends TestCase
         return [...['uid' => 1, 'event_type' => $type, 'event_name' => '', 'event_text' => '', 'comment' => ''], ...$this->event('event'), ...$values];
     }
 
+    public function testWeddings(): void
+    {
+        $tree = $this->buildTree();
+        $build = fn (array $marriage): FamilyTree => new FamilyTree(
+            $tree->people,
+            [5 => [...$tree->marriages[5], 'divorced' => 0, 'm_comment' => '', ...$marriage]],
+            $tree->relations,
+            $tree->locations,
+            $tree->sources,
+            $tree->names,
+            $tree->links,
+            events: [EventTypes::COUPLE => [5 => [
+                $this->buildEventRow('church_wedding', ['event_text' => 'small', 'event_year' => 1871, 'event_location' => '4', 'comment' => 'in Trier']),
+                $this->buildEventRow('civil_wedding'),
+            ]]],
+            eventTypes: TestEnvironment::eventTypes()
+        );
+
+        $result = $this->export($build(['marriage_type' => 'civil']), new ExportOptions(livingPeople: LivingPeople::Complete));
+        $this->assertLines("1 MARR\n2 TYPE CIVIL\n2 DATE 1870\n1 MARR\n2 TYPE RELI\n2 _TEXT small\n2 _TYPE church_wedding\n2 DATE 1871\n2 PLAC Wadern, Saarland, Deutschland", $result->content);
+        $this->assertLines("1 MARR Y\n2 TYPE CIVIL\n2 _TYPE civil_wedding", $result->content);
+
+        // Everything is the same after the import, also if the couple is not married or the main wedding has no type.
+        foreach (['civil' => [1, 'civil', 1870], '' => [1, '', 1870], 'church' => [0, '', 1870]] as $type => [$married, $importedType, $year]) {
+            $content = $this->export($build(['marriage_type' => $type, 'married' => $married]), new ExportOptions(livingPeople: LivingPeople::Complete))->content;
+            $marriage = TestEnvironment::plan(TestEnvironment::parse($content))->marriages[0];
+            self::assertSame([$married, $importedType, $year, ''], [$marriage->fields['married'], $marriage->fields['marriage_type'] ?? '', $marriage->fields['marriage_year'], $marriage->fields['m_comment'] ?? '']);
+            self::assertSame(
+                [['church_wedding', 'small', 1871, 'in Trier'], ['civil_wedding', '', 0, '']],
+                array_map(static fn (RecordDraft $event): array => [$event->fields['event_type'], $event->fields['event_text'], $event->fields['event_year'] ?? 0, $event->fields['comment'] ?? ''], $marriage->events)
+            );
+        }
+    }
+
     public function testOnlyNamesOfLivingPeople(): void
     {
         $result = $this->export($this->buildTree(), new ExportOptions());

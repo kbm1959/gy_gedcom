@@ -555,6 +555,36 @@ final class ImportPlanBuilderTest extends TestCase
         yield 'divorced' => ['1 DIV Y', 1, 1];
     }
 
+    /**
+     * @param list<string> $eventTexts
+     */
+    #[DataProvider('weddings')]
+    public function testCivilAndChurchWeddings(string $events, int $married, string $type, int $year, array $eventTexts, string $comment = ''): void
+    {
+        $marriage = $this->plan("0 @1@ INDI\n1 SEX M\n0 @2@ INDI\n1 SEX F\n0 @3@ FAM\n1 HUSB @1@\n1 WIFE @2@\n" . $events)->marriages[0];
+
+        self::assertSame(
+            [$married, $type, $year, $eventTexts, $comment],
+            [$marriage->fields['married'], $marriage->fields['marriage_type'] ?? '', $marriage->fields['marriage_year'] ?? 0, $this->describeEvents($marriage), $marriage->fields['m_comment'] ?? '']
+        );
+    }
+
+    /**
+     * @return iterable<string, array{0:string, 1:int, 2:string, 3:int, 4:list<string>, 5?:string}>
+     */
+    public static function weddings(): iterable
+    {
+        yield 'both' => ["1 MARR\n2 TYPE CIVIL\n2 DATE 1900\n1 MARR\n2 TYPE RELI\n2 DATE 1901\n2 NOTE in Trier", 1, 'civil', 1900, ['church_wedding 1901 # in Trier']];
+        yield 'only the church wedding' => ["1 MARR\n2 TYPE Religious\n2 DATE 1901", 1, 'church', 1901, []];
+        yield 'German words' => ["1 MARR\n2 TYPE kirchliche Trauung\n2 DATE 1901\n1 MARR\n2 TYPE Standesamtlich\n2 DATE 1900", 1, 'church', 1901, ['civil_wedding 1900']];
+        yield 'without details' => ["1 MARR Y\n2 TYPE CIVIL\n1 MARR Y\n2 TYPE RELI", 1, 'civil', 0, ['church_wedding']];
+        yield 'general event' => ["1 MARR\n2 DATE 1900\n1 EVEN\n2 TYPE Religious wedding\n2 DATE 1901", 1, '', 1900, ['church_wedding 1901']];
+        yield 'general event with a word only' => ["1 MARR\n2 DATE 1900\n1 EVEN\n2 TYPE Religious\n2 DATE 1901", 1, '', 1900, ['other Religious 1901']];
+        yield 'unknown type' => ["1 MARR\n2 TYPE Common law\n2 DATE 1900", 1, '', 1900, [], 'MARR, TYPE: Common law (GEDCOM: MARR.TYPE)'];
+        yield 'second wedding without type' => ["1 MARR\n2 TYPE CIVIL\n2 DATE 1900\n1 MARR\n2 DATE 1901", 1, 'civil', 1900, [], 'MARR: 1901 (GEDCOM: MARR)'];
+        yield 'further wedding of the export' => ["1 _STAT NOT MARRIED\n1 MARR\n2 TYPE RELI\n2 _TEXT small\n2 _TYPE church_wedding\n2 DATE 1901", 0, '', 0, ['church_wedding small 1901']];
+    }
+
     public function testCremationFillsMissingBurial(): void
     {
         $cremation = "1 CREM\n2 DATE 1970\n2 PLAC Trier\n2 AGE 80y";

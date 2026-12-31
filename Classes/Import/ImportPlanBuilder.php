@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Import;
 
 use KBM\Genealogy\Domain\Address;
 use KBM\Genealogy\Domain\SourceDetails;
+use KBM\Genealogy\Service\EventTypeService;
 use KBM\GyGedcom\Export\FamilyBuilder;
 use KBM\GyGedcom\Export\GedcomExporter;
 use KBM\GyGedcom\Gedcom\DateFormatter;
@@ -18,6 +19,7 @@ use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\NameTypes;
 use KBM\GyGedcom\Tree\PhotoLoader;
+use KBM\GyGedcom\Tree\WeddingTypes;
 
 /**
  * Converts a GEDCOM file to the records of the extension genealogy
@@ -787,6 +789,10 @@ final class ImportPlanBuilder
             // Written by this extension
             return true;
         }
+        if ($kind === EventTypes::COUPLE && $node->tag === WeddingTypes::TAG) {
+            // Further wedding. Without a known type, it may only be another opinion about the date.
+            return !$this->isDenied($node) && $this->findWeddingEvent($node) !== null;
+        }
         $isKnown = $isGeneral || in_array($node->tag, self::EVENT_TAGS[$kind], true) || $this->eventTypes->findByTag($kind, $node->tag) !== null;
         $details = array_filter($node->all('DATE', 'PLAC', 'SOUR'), static fn (GedcomNode $detail): bool => trim($detail->value) !== '' || $detail->pointer !== '');
 
@@ -800,6 +806,13 @@ final class ImportPlanBuilder
         $isGeneral = in_array($node->tag, [EventTypes::GENERAL_TAG, 'FACT'], true);
         $name = $isGeneral ? $this->toLine($this->take($node, 'TYPE')) : '';
         $type = $this->take($node, '_TYPE');
+        $weddingEvent = $kind === EventTypes::COUPLE ? $this->findWeddingEvent($node) : null;
+        if ($weddingEvent !== null && $node->tag === WeddingTypes::TAG) {
+            $this->take($node, 'TYPE');
+        }
+        if ($weddingEvent !== null && !$this->eventTypes->has($kind, $type) && $this->eventTypes->findByName($kind, $name) === null) {
+            $type = $weddingEvent;
+        }
         if (!$this->eventTypes->has($kind, $type)) {
             $type = ($isGeneral ? $this->eventTypes->findByName($kind, $name ?: $type) : $this->eventTypes->findByTag($kind, $node->tag)) ?? EventTypes::OTHER;
             $name = $name ?: ($isGeneral ? '' : (($this->getLabel)($node->tag) ?: $node->tag));
@@ -810,7 +823,7 @@ final class ImportPlanBuilder
             $event->addText('comment', $event->fields['event_name'] === $name ? '' : $name);
         }
 
-        $text = $this->getEventText($node);
+        $text = $this->getEventText($node) ?: ($node->tag === WeddingTypes::TAG ? $this->toLine($this->take($node, '_TEXT')) : '');
         $typeNode = $isGeneral ? null : $node->first('TYPE');
         if ($text === '' && $typeNode !== null && !isset($this->used[spl_object_id($typeNode)])) {
             $text = $this->toLine($this->take($node, 'TYPE'));
@@ -830,6 +843,18 @@ final class ImportPlanBuilder
         $this->useAll($node);
 
         return $event;
+    }
+
+    /**
+     * Returns the type of events for a civil or church wedding: MARR with a known type, or a general event like "Religious wedding".
+     */
+    private function findWeddingEvent(GedcomNode $node): ?string
+    {
+        $isWedding = $node->tag === WeddingTypes::TAG;
+        $wedding = $isWedding || $node->tag === EventTypes::GENERAL_TAG ? WeddingTypes::find($node->getValue('TYPE'), !$isWedding) : null;
+        $type = $wedding === null ? null : EventTypeService::WEDDINGS[$wedding];
+
+        return $type !== null && $this->eventTypes->has(EventTypes::COUPLE, $type) ? $type : null;
     }
 
     /**
@@ -1473,7 +1498,17 @@ final class ImportPlanBuilder
         $marriage = $this->plan->marriages[] = new RecordDraft();
         $marriage->refer('self', 'person', $couple['father']);
         $marriage->refer('spouse', 'person', $couple['mother']);
-        $wedding = $family->first('MARR');
+        // Further weddings are events. Those of the export have the key of their type.
+        $wedding = $family->first(WeddingTypes::TAG);
+        foreach ($family->all(WeddingTypes::TAG) as $node) {
+            if ($node->first('_TYPE') === null) {
+                $wedding = $node;
+                break;
+            }
+        }
+        if ($wedding?->first('_TYPE') !== null) {
+            $wedding = null;
+        }
         $divorce = $family->first('DIV');
         $isNotMarried = $wedding !== null && $this->isDenied($wedding);
         if ($isNotMarried) {
@@ -1483,6 +1518,11 @@ final class ImportPlanBuilder
         if ($divorce !== null && $this->isDenied($divorce)) {
             $this->use($divorce);
             $divorce = null;
+        }
+        $weddingType = $wedding === null ? null : WeddingTypes::find($wedding->getValue('TYPE'));
+        if ($weddingType !== null) {
+            $marriage->fields['marriage_type'] = $weddingType;
+            $this->take($wedding, 'TYPE');
         }
         $marriage->fields['married'] = !$isNotMarried && ($wedding !== null || $divorce !== null) ? 1 : 0;
         if ($wedding === null && $status === 'NOT MARRIED') {

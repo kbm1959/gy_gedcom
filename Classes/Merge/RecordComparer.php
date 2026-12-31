@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Merge;
 
 use KBM\Genealogy\Domain\Address;
 use KBM\Genealogy\Domain\SourceDetails;
+use KBM\Genealogy\Service\EventTypeService;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\ImportPlanBuilder;
@@ -727,7 +728,7 @@ final class RecordComparer
             }
             $this->table = 'marriage';
             $this->uid = (int)$marriage['uid'];
-            $this->draft = $draft;
+            $this->draft = $draft = $this->alignWeddings($draft, $marriage);
             $partner = $this->getPlanName($partner);
             foreach (['married', 'divorced'] as $field) {
                 if ((int)$draft->fields[$field] === 1 && (int)$marriage[$field] === 0) {
@@ -737,6 +738,7 @@ final class RecordComparer
             foreach (['marriage', 'divorce'] as $event) {
                 $this->compareEvent($person, $event, $draft, $marriage, $partner);
             }
+            $this->compareWeddingType($person, $draft, $marriage, $partner);
             foreach (['m_marriage_name', 'f_marriage_name'] as $field) {
                 $this->compareText($person, $field, $draft->getKey($field), $this->tree->getName('surnames', $marriage[$field]), $partner);
             }
@@ -745,6 +747,103 @@ final class RecordComparer
         }
 
         return $new;
+    }
+
+    /**
+     * The file may contain the church wedding as main wedding, but the family tree the civil one. They are no contradiction,
+     * so the draft gets the weddings in the same places as in the family tree.
+     *
+     * @param array<string, mixed> $marriage
+     */
+    private function alignWeddings(RecordDraft $draft, array $marriage): RecordDraft
+    {
+        $fileType = (string)($draft->fields['marriage_type'] ?? '');
+        $treeType = (string)($marriage['marriage_type'] ?? '');
+        $treeEvents = array_column($this->tree->events[EventTypes::COUPLE][(int)$marriage['uid']] ?? [], 'event_type');
+        $weddings = EventTypeService::WEDDINGS;
+        if (
+            !isset($weddings[$fileType]) || $fileType === $treeType || !$this->tree->eventTypes->has(EventTypes::COUPLE, $weddings[$fileType])
+            || (!isset($weddings[$treeType]) && !in_array($weddings[$fileType], $treeEvents, true))
+        ) {
+            return $draft;
+        }
+
+        $aligned = clone $draft;
+        $further = new RecordDraft();
+        $further->fields = ['event_type' => $weddings[$fileType], 'event_text' => ''];
+        $this->moveWedding($aligned, 'marriage', $further, 'event');
+        unset($aligned->fields['marriage_type']);
+
+        foreach (isset($weddings[$treeType]) ? $aligned->events : [] as $index => $event) {
+            if ($event->fields['event_type'] === $weddings[$treeType]) {
+                // The event stays unchanged, because the plan of the import also contains it.
+                $main = clone $event;
+                $this->moveWedding($main, 'event', $aligned, 'marriage');
+                $aligned->fields['marriage_type'] = $treeType;
+                foreach (['event_text', 'comment'] as $field) {
+                    $aligned->addText('m_comment', (string)($event->fields[$field] ?? ''));
+                }
+                $aligned->events[$index] = $further;
+
+                return $aligned;
+            }
+        }
+        $aligned->events[] = $further;
+
+        return $aligned;
+    }
+
+    /**
+     * Moves the date, place and sources of a wedding between the fields of a marriage and an event.
+     *
+     * @param 'marriage'|'event' $from Beginning of the fields
+     * @param 'marriage'|'event' $to
+     */
+    private function moveWedding(RecordDraft $source, string $from, RecordDraft $target, string $to): void
+    {
+        foreach (['precision', 'day', 'month', 'year', 'day_two', 'month_two', 'year_two'] as $part) {
+            if (isset($source->fields[$from . '_' . $part])) {
+                $target->fields[$to . '_' . $part] = $source->fields[$from . '_' . $part];
+                unset($source->fields[$from . '_' . $part]);
+            }
+        }
+        foreach (['location', 'source'] as $part) {
+            if (isset($source->references[$from . '_' . $part])) {
+                $target->references[$to . '_' . $part] = $source->references[$from . '_' . $part];
+                unset($source->references[$from . '_' . $part]);
+            }
+        }
+        $fact = $from === 'event' ? '' : $from;
+        foreach ($source->sourceDetails as $index => $detail) {
+            if ((string)($detail->fields['fact'] ?? '') === $fact) {
+                $moved = clone $detail;
+                unset($moved->fields['fact']);
+                if ($to !== 'event') {
+                    $moved->fields['fact'] = $to;
+                }
+                $target->sourceDetails[] = $moved;
+                unset($source->sourceDetails[$index]);
+            }
+        }
+        $source->sourceDetails = array_values($source->sourceDetails);
+    }
+
+    /**
+     * Call this after the date was compared: the type must not be added to the date of another wedding.
+     *
+     * @param array<string, mixed> $marriage
+     */
+    private function compareWeddingType(int|string $id, RecordDraft $draft, array $marriage, string $partner): void
+    {
+        $fileType = (string)($draft->fields['marriage_type'] ?? '');
+        $treeType = (string)($marriage['marriage_type'] ?? '');
+        if ($fileType === '' || $fileType === $treeType) {
+            return;
+        }
+        $isOtherDate = array_filter($this->changes[$id] ?? [], fn (Change $change): bool => $change->table === 'marriage' && $change->uid === $this->uid
+            && $change->field === 'marriage' && $change->kind === ChangeKind::Difference) !== [];
+        $getLabel = fn (string $type): string => $type === '' ? '' : $this->tree->eventTypes->getLabel(EventTypes::COUPLE, EventTypeService::WEDDINGS[$type] ?? $type);
+        $this->addChange($id, 'marriage_type', $treeType === '' && !$isOtherDate ? ChangeKind::Addition : ChangeKind::Difference, $getLabel($treeType), $getLabel($fileType), $partner);
     }
 
     /**
