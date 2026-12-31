@@ -7,6 +7,12 @@ Export
 Select a family tree in the page tree and open "Web > GEDCOM". The page shows what the
 file will contain and what will be missing. Nothing is changed in the family tree.
 
+.. figure:: ../Images/Export.png
+   :alt: Options of the export and content of the file
+   :class: with-shadow
+
+   The export with a preview of the content
+
 * Version 5.5.1 (default) or 5.5.5, always in UTF-8
 * Living people: name, sex and family links only (default), complete, or left out.
   People count as living if there is no sign of their death and they may have been born

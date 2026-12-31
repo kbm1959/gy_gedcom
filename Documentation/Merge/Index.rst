@@ -4,8 +4,8 @@
 Merge into an existing family tree
 ==================================
 
-After the check of a file, administrators can select a family tree under "Compare with
-an existing family tree". The page shows who was recognized, who is uncertain and who is
+After the check of a file, administrators can select a family tree under "Merge into an
+existing family tree" and choose "Compare". The page shows who was recognized, who is uncertain and who is
 new, and what the merge would change. Nothing is saved until the last step.
 
 .. _who-is-who:
@@ -54,6 +54,12 @@ Decisions
   date.
 * Nothing is deleted because it is missing in the file. Other parents are always your
   decision.
+
+.. figure:: ../Images/Merge.png
+   :alt: A recognized person with one different and two additional values
+   :class: with-shadow
+
+   A recognized person. Different values are not ticked.
 
 .. _merge-events:
 

@@ -20,6 +20,12 @@ names, files with such data can not be imported and no import can be undone. The
 true for the new fields of a source, the table for source details and the source of the
 name at birth.
 
+.. figure:: ../Images/Import.png
+   :alt: Result of the check of a file with the numbers of people, families and events
+   :class: with-shadow
+
+   The result of the check. Nothing is saved yet.
+
 .. _import-files:
 
 Files
