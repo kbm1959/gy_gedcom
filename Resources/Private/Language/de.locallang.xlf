@@ -668,8 +668,8 @@
 				<target>Dateien in der ZIP-Datei, die zu niemandem gehören. Sie werden nicht importiert.</target>
 			</trans-unit>
 			<trans-unit id="message.tooManyFiles" resname="message.tooManyFiles">
-				<source>Too many files at one person. Genealogy allows 25 photos and one other file.</source>
-				<target>Zu viele Dateien bei einer Person. Genealogy erlaubt 25 Fotos und eine andere Datei.</target>
+				<source>Too many files at one person. Genealogy allows 25 photos and 10 other files.</source>
+				<target>Zu viele Dateien bei einer Person. Genealogy erlaubt 25 Fotos und 10 andere Dateien.</target>
 			</trans-unit>
 			<trans-unit id="message.damagedFile" resname="message.damagedFile">
 				<source>Photos or files that are damaged or whose content does not match their name. They were not imported.</source>

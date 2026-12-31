@@ -502,7 +502,7 @@
 				<source>Files in the ZIP file that belong to nobody. They are not imported.</source>
 			</trans-unit>
 			<trans-unit id="message.tooManyFiles" resname="message.tooManyFiles">
-				<source>Too many files at one person. Genealogy allows 25 photos and one other file.</source>
+				<source>Too many files at one person. Genealogy allows 25 photos and 10 other files.</source>
 			</trans-unit>
 			<trans-unit id="message.damagedFile" resname="message.damagedFile">
 				<source>Photos or files that are damaged or whose content does not match their name. They were not imported.</source>
