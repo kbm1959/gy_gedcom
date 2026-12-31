@@ -409,7 +409,8 @@ final class RecordComparer
         $rows = $this->tree->events[$kind][$uid] ?? [];
         ['same' => $same, 'similar' => $similar] = $this->eventMatcher->match(
             array_map(fn (RecordDraft $event): array => ['fields' => $event->fields, 'place' => $this->getPlanPlace($event->getKey('event_location'))], $draft->events),
-            array_map(fn (array $row): array => ['fields' => $row, 'place' => $this->getTreePlaces($row['event_location'])[0] ?? ''], $rows)
+            array_map(fn (array $row): array => ['fields' => $row, 'place' => $this->getTreePlaces($row['event_location'])[0] ?? ''], $rows),
+            $this->tree->eventTypes
         );
         $address = $table === 'person' && (int)$this->tree->people[$uid]['address_in_use'] === 1 ? $this->getTreePlaces($this->tree->people[$uid]['city'])[0] ?? '' : '';
         foreach ($draft->events as $index => $event) {
@@ -672,14 +673,25 @@ final class RecordComparer
 
     private function compareLines(int|string $id, string $field, string $fileText, string $treeText, string $detail = ''): void
     {
-        $known = $this->nameComparer->normalize($treeText);
+        $split = static fn (string $text): array => preg_split('/\R/u', $text) ?: [];
+        $normalize = fn (string $line): string => $this->nameComparer->normalize($this->removeTagLabels($line));
+        $known = $this->nameComparer->normalize($treeText) . "\n" . implode('', array_map($normalize, $split($treeText)));
         $new = array_filter(
-            preg_split('/\R/u', $fileText) ?: [],
-            fn (string $line): bool => $this->nameComparer->normalize($line) !== '' && !str_contains($known, $this->nameComparer->normalize($line))
+            $split($fileText),
+            static fn (string $line): bool => $normalize($line) !== '' && !str_contains($known, $normalize($line))
         );
         if ($new !== []) {
             $this->addChange($id, $field, ChangeKind::Addition, '', implode("\n", $new), $detail, [], implode("\n", $new));
         }
+    }
+
+    /**
+     * An import adds data without a field to the comment, for example "Birth, Age: 0 (GEDCOM: BIRT.AGE)". The words at the
+     * beginning depend on the language of the user, so only the rest is compared.
+     */
+    private function removeTagLabels(string $line): string
+    {
+        return preg_replace('/^[^:]*?(?:: (?=.*\(GEDCOM: [\w.]+\)$)|(?=\(GEDCOM: [\w.]+\)$))/u', '', trim($line)) ?? $line;
     }
 
     private function compareParent(int|string $id, string $role, string $parent, int $treeParent): void

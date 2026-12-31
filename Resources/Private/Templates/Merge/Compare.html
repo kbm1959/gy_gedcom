@@ -159,12 +159,14 @@
 </f:section>
 
 <f:section name="Person">
-	<strong>{person.name}</strong> {mark}<f:if condition="{person.isHidden}"> (<f:translate key="{labels}merge.hidden" />)</f:if> {person.sex}<br>
+	<strong>{person.name}</strong> {mark}<f:if condition="{person.isHidden}"> (<f:translate key="{labels}merge.hidden" />)</f:if> <f:render section="Sex" arguments="{sex: person.sex}" /><br>
 	<f:if condition="{person.birth}">* {person.birth} </f:if><f:if condition="{person.death}">† {person.death}</f:if>
 	<f:for each="{parents: person.parents, partners: person.partners, children: person.children}" as="names" key="kind">
 		<f:if condition="{names}"><br><small><f:translate key="{labels}merge.{kind}" />: {names}</small></f:if>
 	</f:for>
 </f:section>
+
+<f:section name="Sex"><f:if condition="{sex}"><f:variable name="labelNumbers" value="{f: 0, m: 1, d: 2, u: 3}" /><f:translate key="LLL:EXT:genealogy/Resources/Private/Language/locallang_db.xlf:tx_genealogy_domain_model_person.gender.I.{labelNumbers.{sex}}" default="{sex}" /></f:if></f:section>
 
 <f:section name="Reasons">
 	<div>
@@ -183,8 +185,9 @@
 			<label class="form-check-label" for="gy-{index}-{change.key}">
 				<span class="badge badge-{kindColors.{change.kind.value}}"><f:translate key="{labels}merge.kind.{change.kind.value}" /></span>
 				<f:translate key="{labels}merge.field.{change.field}" /><f:if condition="{change.detail}"> ({change.detail})</f:if>:
-				<f:if condition="{change.kind.value} == 'addition'">
-					<f:then>{change.fileValue -> f:format.nl2br()}</f:then>
+				<f:if condition="{change.field} == 'gender'">
+					<f:then><f:if condition="{change.treeValue}"><f:render section="Sex" arguments="{sex: change.treeValue}" /> → </f:if><f:render section="Sex" arguments="{sex: change.fileValue}" /></f:then>
+					<f:else if="{change.kind.value} == 'addition'">{change.fileValue -> f:format.nl2br()}</f:else>
 					<f:else if="{change.field} == 'similarEvent'">{change.fileValue} (<f:translate key="{labels}merge.similarEvent" />: {change.treeValue})</f:else>
 					<f:else>{change.treeValue} → {change.fileValue}</f:else>
 				</f:if>

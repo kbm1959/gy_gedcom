@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<xliff version="1.0">
+	<file source-language="en" target-language="de" datatype="plaintext" original="messages" date="2026-12-31T12:00:00Z" product-name="gy_gedcom">
+		<header/>
+		<body>
+			<trans-unit id="ABBR" resname="ABBR">
+				<source>Abbreviation</source>
+				<target>Abkürzung</target>
+			</trans-unit>
+			<trans-unit id="ADDR" resname="ADDR">
+				<source>Address</source>
+				<target>Adresse</target>
+			</trans-unit>
+			<trans-unit id="ADOP" resname="ADOP">
+				<source>Adoption</source>
+				<target>Adoption</target>
+			</trans-unit>
+			<trans-unit id="AGE" resname="AGE">
+				<source>Age</source>
+				<target>Alter</target>
+			</trans-unit>
+			<trans-unit id="AGNC" resname="AGNC">
+				<source>Agency</source>
+				<target>Zuständige Stelle</target>
+			</trans-unit>
+			<trans-unit id="ALIA" resname="ALIA">
+				<source>Alias</source>
+				<target>Alias</target>
+			</trans-unit>
+			<trans-unit id="ANUL" resname="ANUL">
+				<source>Annulment</source>
+				<target>Annullierung</target>
+			</trans-unit>
+			<trans-unit id="ARVL" resname="ARVL">
+				<source>Arrival</source>
+				<target>Ankunft</target>
+			</trans-unit>
+			<trans-unit id="AUTH" resname="AUTH">
+				<source>Author</source>
+				<target>Verfasser</target>
+			</trans-unit>
+			<trans-unit id="BAPL" resname="BAPL">
+				<source>LDS baptism</source>
+				<target>Taufe (HLT)</target>
+			</trans-unit>
+			<trans-unit id="BAPM" resname="BAPM">
+				<source>Baptism</source>
+				<target>Taufe</target>
+			</trans-unit>
+			<trans-unit id="BARM" resname="BARM">
+				<source>Bar mitzvah</source>
+				<target>Bar Mizwa</target>
+			</trans-unit>
+			<trans-unit id="BASM" resname="BASM">
+				<source>Bas mitzvah</source>
+				<target>Bat Mizwa</target>
+			</trans-unit>
+			<trans-unit id="BIRT" resname="BIRT">
+				<source>Birth</source>
+				<target>Geburt</target>
+			</trans-unit>
+			<trans-unit id="BLES" resname="BLES">
+				<source>Blessing</source>
+				<target>Segnung</target>
+			</trans-unit>
+			<trans-unit id="BURI" resname="BURI">
+				<source>Burial</source>
+				<target>Bestattung</target>
+			</trans-unit>
+			<trans-unit id="CALN" resname="CALN">
+				<source>Call number</source>
+				<target>Signatur</target>
+			</trans-unit>
+			<trans-unit id="CAST" resname="CAST">
+				<source>Caste</source>
+				<target>Stand</target>
+			</trans-unit>
+			<trans-unit id="CAUS" resname="CAUS">
+				<source>Cause</source>
+				<target>Ursache</target>
+			</trans-unit>
+			<trans-unit id="CENS" resname="CENS">
+				<source>Census</source>
+				<target>Volkszählung</target>
+			</trans-unit>
+			<trans-unit id="CHR" resname="CHR">
+				<source>Christening</source>
+				<target>Kindstaufe</target>
+			</trans-unit>
+			<trans-unit id="CHRA" resname="CHRA">
+				<source>Adult christening</source>
+				<target>Erwachsenentaufe</target>
+			</trans-unit>
+			<trans-unit id="CONF" resname="CONF">
+				<source>Confirmation</source>
+				<target>Konfirmation / Firmung</target>
+			</trans-unit>
+			<trans-unit id="CONL" resname="CONL">
+				<source>LDS confirmation</source>
+				<target>Konfirmierung (HLT)</target>
+			</trans-unit>
+			<trans-unit id="CREM" resname="CREM">
+				<source>Cremation</source>
+				<target>Feuerbestattung</target>
+			</trans-unit>
+			<trans-unit id="DATA" resname="DATA">
+				<source>Data</source>
+				<target>Daten</target>
+			</trans-unit>
+			<trans-unit id="DATE" resname="DATE">
+				<source>Date</source>
+				<target>Datum</target>
+			</trans-unit>
+			<trans-unit id="DEAT" resname="DEAT">
+				<source>Death</source>
+				<target>Tod</target>
+			</trans-unit>
+			<trans-unit id="DIV" resname="DIV">
+				<source>Divorce</source>
+				<target>Scheidung</target>
+			</trans-unit>
+			<trans-unit id="DIVF" resname="DIVF">
+				<source>Divorce filed</source>
+				<target>Scheidungsantrag</target>
+			</trans-unit>
+			<trans-unit id="DSCR" resname="DSCR">
+				<source>Physical description</source>
+				<target>Körperliche Beschreibung</target>
+			</trans-unit>
+			<trans-unit id="EDUC" resname="EDUC">
+				<source>Education</source>
+				<target>Ausbildung</target>
+			</trans-unit>
+			<trans-unit id="EMAIL" resname="EMAIL">
+				<source>Email</source>
+				<target>E-Mail</target>
+			</trans-unit>
+			<trans-unit id="EMIG" resname="EMIG">
+				<source>Emigration</source>
+				<target>Auswanderung</target>
+			</trans-unit>
+			<trans-unit id="ENDL" resname="ENDL">
+				<source>LDS endowment</source>
+				<target>Begabung (HLT)</target>
+			</trans-unit>
+			<trans-unit id="ENGA" resname="ENGA">
+				<source>Engagement</source>
+				<target>Verlobung</target>
+			</trans-unit>
+			<trans-unit id="EVEN" resname="EVEN">
+				<source>Other event</source>
+				<target>Anderes Ereignis</target>
+			</trans-unit>
+			<trans-unit id="FACT" resname="FACT">
+				<source>Other fact</source>
+				<target>Andere Angabe</target>
+			</trans-unit>
+			<trans-unit id="FAMC" resname="FAMC">
+				<source>Parents</source>
+				<target>Eltern</target>
+			</trans-unit>
+			<trans-unit id="FAX" resname="FAX">
+				<source>Fax</source>
+				<target>Fax</target>
+			</trans-unit>
+			<trans-unit id="FCOM" resname="FCOM">
+				<source>First communion</source>
+				<target>Erstkommunion</target>
+			</trans-unit>
+			<trans-unit id="FONE" resname="FONE">
+				<source>Phonetic spelling</source>
+				<target>Phonetische Schreibweise</target>
+			</trans-unit>
+			<trans-unit id="FORM" resname="FORM">
+				<source>Format</source>
+				<target>Format</target>
+			</trans-unit>
+			<trans-unit id="GRAD" resname="GRAD">
+				<source>Graduation</source>
+				<target>Abschluss</target>
+			</trans-unit>
+			<trans-unit id="HUSB" resname="HUSB">
+				<source>Husband</source>
+				<target>Ehemann</target>
+			</trans-unit>
+			<trans-unit id="IDNO" resname="IDNO">
+				<source>Identification number</source>
+				<target>Kennnummer</target>
+			</trans-unit>
+			<trans-unit id="IMMI" resname="IMMI">
+				<source>Immigration</source>
+				<target>Einwanderung</target>
+			</trans-unit>
+			<trans-unit id="MARB" resname="MARB">
+				<source>Marriage banns</source>
+				<target>Aufgebot</target>
+			</trans-unit>
+			<trans-unit id="MARC" resname="MARC">
+				<source>Marriage contract</source>
+				<target>Ehevertrag</target>
+			</trans-unit>
+			<trans-unit id="MARL" resname="MARL">
+				<source>Marriage licence</source>
+				<target>Heiratserlaubnis</target>
+			</trans-unit>
+			<trans-unit id="MARR" resname="MARR">
+				<source>Marriage</source>
+				<target>Hochzeit</target>
+			</trans-unit>
+			<trans-unit id="MARS" resname="MARS">
+				<source>Marriage settlement</source>
+				<target>Vereinbarung vor der Ehe</target>
+			</trans-unit>
+			<trans-unit id="NAME" resname="NAME">
+				<source>Name</source>
+				<target>Name</target>
+			</trans-unit>
+			<trans-unit id="NATI" resname="NATI">
+				<source>Nationality</source>
+				<target>Staatsangehörigkeit</target>
+			</trans-unit>
+			<trans-unit id="NATU" resname="NATU">
+				<source>Naturalization</source>
+				<target>Einbürgerung</target>
+			</trans-unit>
+			<trans-unit id="NCHI" resname="NCHI">
+				<source>Number of children</source>
+				<target>Anzahl der Kinder</target>
+			</trans-unit>
+			<trans-unit id="NICK" resname="NICK">
+				<source>Nickname</source>
+				<target>Spitzname</target>
+			</trans-unit>
+			<trans-unit id="NMR" resname="NMR">
+				<source>Number of marriages</source>
+				<target>Anzahl der Ehen</target>
+			</trans-unit>
+			<trans-unit id="NOTE" resname="NOTE">
+				<source>Note</source>
+				<target>Notiz</target>
+			</trans-unit>
+			<trans-unit id="OCCU" resname="OCCU">
+				<source>Occupation</source>
+				<target>Beruf</target>
+			</trans-unit>
+			<trans-unit id="ORDN" resname="ORDN">
+				<source>Ordination</source>
+				<target>Ordination / Weihe</target>
+			</trans-unit>
+			<trans-unit id="PAGE" resname="PAGE">
+				<source>Page in the source</source>
+				<target>Seite in der Quelle</target>
+			</trans-unit>
+			<trans-unit id="PHON" resname="PHON">
+				<source>Phone</source>
+				<target>Telefon</target>
+			</trans-unit>
+			<trans-unit id="PLAC" resname="PLAC">
+				<source>Place</source>
+				<target>Ort</target>
+			</trans-unit>
+			<trans-unit id="PROB" resname="PROB">
+				<source>Probate</source>
+				<target>Testamentseröffnung</target>
+			</trans-unit>
+			<trans-unit id="PROP" resname="PROP">
+				<source>Property</source>
+				<target>Besitz</target>
+			</trans-unit>
+			<trans-unit id="PUBL" resname="PUBL">
+				<source>Publication</source>
+				<target>Veröffentlichung</target>
+			</trans-unit>
+			<trans-unit id="QUAY" resname="QUAY">
+				<source>Quality of the source</source>
+				<target>Qualität der Quelle</target>
+			</trans-unit>
+			<trans-unit id="REFN" resname="REFN">
+				<source>Reference number</source>
+				<target>Referenznummer</target>
+			</trans-unit>
+			<trans-unit id="RELI" resname="RELI">
+				<source>Religion</source>
+				<target>Religion</target>
+			</trans-unit>
+			<trans-unit id="REPO" resname="REPO">
+				<source>Archive</source>
+				<target>Archiv</target>
+			</trans-unit>
+			<trans-unit id="RESI" resname="RESI">
+				<source>Residence</source>
+				<target>Wohnsitz</target>
+			</trans-unit>
+			<trans-unit id="RETI" resname="RETI">
+				<source>Retirement</source>
+				<target>Ruhestand</target>
+			</trans-unit>
+			<trans-unit id="ROMN" resname="ROMN">
+				<source>Romanized spelling</source>
+				<target>Lateinische Schreibweise</target>
+			</trans-unit>
+			<trans-unit id="SEX" resname="SEX">
+				<source>Sex</source>
+				<target>Geschlecht</target>
+			</trans-unit>
+			<trans-unit id="SLGC" resname="SLGC">
+				<source>LDS sealing to parents</source>
+				<target>Siegelung an die Eltern (HLT)</target>
+			</trans-unit>
+			<trans-unit id="SLGS" resname="SLGS">
+				<source>LDS sealing to spouse</source>
+				<target>Siegelung an den Ehepartner (HLT)</target>
+			</trans-unit>
+			<trans-unit id="SOUR" resname="SOUR">
+				<source>Source</source>
+				<target>Quelle</target>
+			</trans-unit>
+			<trans-unit id="SSN" resname="SSN">
+				<source>Social security number</source>
+				<target>Sozialversicherungsnummer</target>
+			</trans-unit>
+			<trans-unit id="STAT" resname="STAT">
+				<source>Status</source>
+				<target>Status</target>
+			</trans-unit>
+			<trans-unit id="TEXT" resname="TEXT">
+				<source>Text of the source</source>
+				<target>Text der Quelle</target>
+			</trans-unit>
+			<trans-unit id="TIME" resname="TIME">
+				<source>Time</source>
+				<target>Uhrzeit</target>
+			</trans-unit>
+			<trans-unit id="TITL" resname="TITL">
+				<source>Title</source>
+				<target>Titel</target>
+			</trans-unit>
+			<trans-unit id="TYPE" resname="TYPE">
+				<source>Type</source>
+				<target>Art</target>
+			</trans-unit>
+			<trans-unit id="WIFE" resname="WIFE">
+				<source>Wife</source>
+				<target>Ehefrau</target>
+			</trans-unit>
+			<trans-unit id="WILL" resname="WILL">
+				<source>Will</source>
+				<target>Testament</target>
+			</trans-unit>
+			<trans-unit id="WWW" resname="WWW">
+				<source>Website</source>
+				<target>Website</target>
+			</trans-unit>
+			<trans-unit id="RELA" resname="RELA">
+				<source>Relation</source>
+				<target>Beziehung</target>
+			</trans-unit>
+			<trans-unit id="PEDI" resname="PEDI">
+				<source>Kind of relation</source>
+				<target>Art der Beziehung</target>
+			</trans-unit>
+			<trans-unit id="ASSO" resname="ASSO">
+				<source>Related person</source>
+				<target>Verbundene Person</target>
+			</trans-unit>
+			<trans-unit id="RESN" resname="RESN">
+				<source>Restriction</source>
+				<target>Einschränkung</target>
+			</trans-unit>
+			<trans-unit id="CHIL" resname="CHIL">
+				<source>Child</source>
+				<target>Kind</target>
+			</trans-unit>
+			<trans-unit id="FAMS" resname="FAMS">
+				<source>Family</source>
+				<target>Familie</target>
+			</trans-unit>
+			<trans-unit id="_MARNM" resname="_MARNM">
+				<source>Married name</source>
+				<target>Ehename</target>
+			</trans-unit>
+			<trans-unit id="MAP" resname="MAP">
+				<source>Coordinates</source>
+				<target>Koordinaten</target>
+			</trans-unit>
+			<trans-unit id="_RUFNAME" resname="_RUFNAME">
+				<source>Call name</source>
+				<target>Rufname</target>
+			</trans-unit>
+			<trans-unit id="RUFNAME" resname="RUFNAME">
+				<source>Call name</source>
+				<target>Rufname</target>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

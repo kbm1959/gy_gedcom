@@ -125,6 +125,7 @@ final class RecordComparerTest extends TestCase
         yield 'new names' => ["1 NAME Anna /Test/\n2 TYPE aka\n1 NAME anna /test/", ['newName addition:  > Auch bekannt als: Anna Test']];
         yield 'nickname is a further name' => ["1 NAME Annchen\n2 TYPE aka", []];
         yield 'call name' => ["2 _RUFNAME Anna", ['call_name addition:  > Anna']];
+        yield 'data without a field from an import in another language' => ["1 NAME ANNA /HOF/\n2 NOTE Name, Stand: legal (GEDCOM: NAME.STAT)\n3 CONT Feuerbestattung (GEDCOM: CREM)\n3 CONT Name, Stand: new (GEDCOM: NAME.STAT)\n2 SOUR Book", ['name_type moreExact: Other name > Auch bekannt als', 'comment addition:  > Name, Stand: new (GEDCOM: NAME.STAT)']];
         yield 'main name' => ["1 NAME anna /Eisen/", []];
     }
 
@@ -317,7 +318,7 @@ final class RecordComparerTest extends TestCase
             ],
             eventTypes: TestEnvironment::eventTypes(),
             furtherNames: [1 => [
-                ['uid' => 30, 'name_type' => 'other', 'given_names' => 'Anna', 'surname' => 'Hof', 'name_source' => '6', 'comment' => 'Known line.'],
+                ['uid' => 30, 'name_type' => 'other', 'given_names' => 'Anna', 'surname' => 'Hof', 'name_source' => '6', 'comment' => "Known line.\nName, Status: legal (GEDCOM: NAME.STAT)\nCremation (GEDCOM: CREM)"],
                 ['uid' => 31, 'name_type' => 'aka', 'given_names' => 'Annchen', 'surname' => '', 'name_source' => '', 'comment' => ''],
             ]],
             nameTypes: TestEnvironment::nameTypes(),

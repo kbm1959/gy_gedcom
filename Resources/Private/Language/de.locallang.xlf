@@ -1,0 +1,1440 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<xliff version="1.0">
+	<file source-language="en" target-language="de" datatype="plaintext" original="messages" date="2026-12-31T12:00:00Z" product-name="gy_gedcom">
+		<header/>
+		<body>
+			<trans-unit id="title" resname="title">
+				<source>GEDCOM</source>
+				<target>GEDCOM</target>
+			</trans-unit>
+			<trans-unit id="index.file" resname="index.file">
+				<source>GEDCOM file or ZIP file</source>
+				<target>GEDCOM-Datei oder ZIP-Datei</target>
+			</trans-unit>
+			<trans-unit id="index.hint" resname="index.hint">
+				<source>GEDCOM versions 5.5, 5.5.1 and 5.5.5, at most %1$s MB. A ZIP file contains one GEDCOM file and the photos, at most %2$s MB.</source>
+				<target>GEDCOM-Versionen 5.5, 5.5.1 und 5.5.5, höchstens %1$s MB. Eine ZIP-Datei enthält eine GEDCOM-Datei und die Fotos, höchstens %2$s MB.</target>
+			</trans-unit>
+			<trans-unit id="index.check" resname="index.check">
+				<source>Check file</source>
+				<target>Datei prüfen</target>
+			</trans-unit>
+			<trans-unit id="error.noFile" resname="error.noFile">
+				<source>Please select a file.</source>
+				<target>Bitte wählen Sie eine Datei aus.</target>
+			</trans-unit>
+			<trans-unit id="error.size" resname="error.size">
+				<source>The file is too large. At most %s MB are possible.</source>
+				<target>Die Datei ist zu groß. Möglich sind höchstens %s MB.</target>
+			</trans-unit>
+			<trans-unit id="error.upload" resname="error.upload">
+				<source>The file could not be uploaded. Please try again.</source>
+				<target>Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut.</target>
+			</trans-unit>
+			<trans-unit id="error.noGedcom" resname="error.noGedcom">
+				<source>This is not a GEDCOM file. It has to start with the line "0 HEAD".</source>
+				<target>Das ist keine GEDCOM-Datei. Sie muss mit der Zeile „0 HEAD“ beginnen.</target>
+			</trans-unit>
+			<trans-unit id="error.version" resname="error.version">
+				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported.</source>
+				<target>Die Datei hat die GEDCOM-Version %s. Unterstützt werden nur die Versionen 5.5, 5.5.1 und 5.5.5.</target>
+			</trans-unit>
+			<trans-unit id="check.title" resname="check.title">
+				<source>Result for %s</source>
+				<target>Ergebnis für %s</target>
+			</trans-unit>
+			<trans-unit id="check.file" resname="check.file">
+				<source>GEDCOM version %s, character set %s, written by %s, %s lines</source>
+				<target>GEDCOM-Version %s, Zeichensatz %s, erstellt mit %s, %s Zeilen</target>
+			</trans-unit>
+			<trans-unit id="check.other" resname="check.other">
+				<source>Check another file</source>
+				<target>Andere Datei prüfen</target>
+			</trans-unit>
+			<trans-unit id="check.messages" resname="check.messages">
+				<source>Messages</source>
+				<target>Meldungen</target>
+			</trans-unit>
+			<trans-unit id="check.noMessages" resname="check.noMessages">
+				<source>No problems were found.</source>
+				<target>Es wurden keine Probleme gefunden.</target>
+			</trans-unit>
+			<trans-unit id="check.line" resname="check.line">
+				<source>Line %s</source>
+				<target>Zeile %s</target>
+			</trans-unit>
+			<trans-unit id="check.withoutField" resname="check.withoutField">
+				<source>Data without a field</source>
+				<target>Daten ohne eigenes Feld</target>
+			</trans-unit>
+			<trans-unit id="check.repeated" resname="check.repeated">
+				<source>(second and further entries)</source>
+				<target>(zweiter und weitere Einträge)</target>
+			</trans-unit>
+			<trans-unit id="check.firstPeople" resname="check.firstPeople">
+				<source>The first %s of %s people</source>
+				<target>Die ersten %s von %s Personen</target>
+			</trans-unit>
+			<trans-unit id="count.people" resname="count.people">
+				<source>People</source>
+				<target>Personen</target>
+			</trans-unit>
+			<trans-unit id="count.families" resname="count.families">
+				<source>Families</source>
+				<target>Familien</target>
+			</trans-unit>
+			<trans-unit id="count.furtherNames" resname="count.furtherNames">
+				<source>Further names</source>
+				<target>Weitere Namen</target>
+			</trans-unit>
+			<trans-unit id="count.events" resname="count.events">
+				<source>Events</source>
+				<target>Ereignisse</target>
+			</trans-unit>
+			<trans-unit id="count.places" resname="count.places">
+				<source>Places</source>
+				<target>Orte</target>
+			</trans-unit>
+			<trans-unit id="count.sources" resname="count.sources">
+				<source>Sources</source>
+				<target>Quellen</target>
+			</trans-unit>
+			<trans-unit id="count.notes" resname="count.notes">
+				<source>Notes</source>
+				<target>Notizen</target>
+			</trans-unit>
+			<trans-unit id="count.media" resname="count.media">
+				<source>Photos and files</source>
+				<target>Fotos und Dateien</target>
+			</trans-unit>
+			<trans-unit id="column.tag" resname="column.tag">
+				<source>GEDCOM field</source>
+				<target>GEDCOM-Feld</target>
+			</trans-unit>
+			<trans-unit id="column.meaning" resname="column.meaning">
+				<source>Meaning</source>
+				<target>Bedeutung</target>
+			</trans-unit>
+			<trans-unit id="column.count" resname="column.count">
+				<source>Number</source>
+				<target>Anzahl</target>
+			</trans-unit>
+			<trans-unit id="column.example" resname="column.example">
+				<source>First entry</source>
+				<target>Erster Eintrag</target>
+			</trans-unit>
+			<trans-unit id="column.id" resname="column.id">
+				<source>ID</source>
+				<target>ID</target>
+			</trans-unit>
+			<trans-unit id="column.name" resname="column.name">
+				<source>Name</source>
+				<target>Name</target>
+			</trans-unit>
+			<trans-unit id="column.sex" resname="column.sex">
+				<source>Sex</source>
+				<target>Geschlecht</target>
+			</trans-unit>
+			<trans-unit id="column.birth" resname="column.birth">
+				<source>Birth</source>
+				<target>Geburt</target>
+			</trans-unit>
+			<trans-unit id="column.death" resname="column.death">
+				<source>Death</source>
+				<target>Tod</target>
+			</trans-unit>
+			<trans-unit id="column.parents" resname="column.parents">
+				<source>Parents</source>
+				<target>Eltern</target>
+			</trans-unit>
+			<trans-unit id="column.partners" resname="column.partners">
+				<source>Partners</source>
+				<target>Partner</target>
+			</trans-unit>
+			<trans-unit id="message.wrongEncoding" resname="message.wrongEncoding">
+				<source>The character set named in the file does not match its content. Please check special characters in the names below.</source>
+				<target>Der in der Datei genannte Zeichensatz passt nicht zu ihrem Inhalt. Bitte prüfen Sie die Sonderzeichen in den Namen unten.</target>
+			</trans-unit>
+			<trans-unit id="message.damagedCharacters" resname="message.damagedCharacters">
+				<source>Some characters are damaged and can not be read.</source>
+				<target>Einige Zeichen sind beschädigt und können nicht gelesen werden.</target>
+			</trans-unit>
+			<trans-unit id="message.invalidLine" resname="message.invalidLine">
+				<source>Lines without a valid level and tag. They were added to the text of the line before.</source>
+				<target>Zeilen ohne gültige Ebene und Kennung. Sie wurden an den Text der vorherigen Zeile angehängt.</target>
+			</trans-unit>
+			<trans-unit id="message.levelSkipped" resname="message.levelSkipped">
+				<source>A level is missing. The line was assigned to the next higher level.</source>
+				<target>Eine Ebene fehlt. Die Zeile wurde der nächsthöheren Ebene zugeordnet.</target>
+			</trans-unit>
+			<trans-unit id="message.duplicateId" resname="message.duplicateId">
+				<source>An identifier is used by more than one record. References lead to the first one.</source>
+				<target>Eine Kennung wird von mehreren Datensätzen verwendet. Verweise führen zum ersten.</target>
+			</trans-unit>
+			<trans-unit id="message.afterTrailer" resname="message.afterTrailer">
+				<source>There is data after the end of the file (TRLR). It was not read.</source>
+				<target>Nach dem Ende der Datei (TRLR) folgen weitere Daten. Sie wurden nicht gelesen.</target>
+			</trans-unit>
+			<trans-unit id="message.noTrailer" resname="message.noTrailer">
+				<source>The last line (TRLR) is missing. The file may be incomplete.</source>
+				<target>Die letzte Zeile (TRLR) fehlt. Die Datei ist möglicherweise unvollständig.</target>
+			</trans-unit>
+			<trans-unit id="message.unknownVersion" resname="message.unknownVersion">
+				<source>The GEDCOM version is missing or unknown. The file was read like version 5.5.1.</source>
+				<target>Die GEDCOM-Version fehlt oder ist unbekannt. Die Datei wurde wie Version 5.5.1 gelesen.</target>
+			</trans-unit>
+			<trans-unit id="message.missingRecord" resname="message.missingRecord">
+				<source>References to records that are not in the file.</source>
+				<target>Verweise auf Datensätze, die nicht in der Datei sind.</target>
+			</trans-unit>
+			<trans-unit id="message.ancestorLoop" resname="message.ancestorLoop">
+				<source>People who are their own ancestor. This has to be corrected before the import.</source>
+				<target>Personen, die ihre eigenen Vorfahren sind. Das muss vor dem Import korrigiert werden.</target>
+			</trans-unit>
+			<trans-unit id="message.unknownDate" resname="message.unknownDate">
+				<source>Dates that can not be stored as day, month and year. They will be added to the comment.</source>
+				<target>Daten, die sich nicht als Tag, Monat und Jahr speichern lassen. Sie werden in den Kommentar übernommen.</target>
+			</trans-unit>
+			<trans-unit id="message.oneSidedLink" resname="message.oneSidedLink">
+				<source>Family links that exist only on one side, either at the person or at the family.</source>
+				<target>Familienverbindungen, die nur auf einer Seite stehen, entweder bei der Person oder bei der Familie.</target>
+			</trans-unit>
+			<trans-unit id="message.sameSexParents" resname="message.sameSexParents">
+				<source>Children of same-sex couples. Genealogy has one field for the mother and one for the father, so the two parents are assigned to these fields.</source>
+				<target>Kinder gleichgeschlechtlicher Paare. Genealogy hat je ein Feld für Mutter und Vater, daher werden die beiden Eltern diesen Feldern zugeordnet.</target>
+			</trans-unit>
+			<trans-unit id="message.adoptedOrFoster" resname="message.adoptedOrFoster">
+				<source>Adopted and foster children. Their adoptive or foster parents become further relations.</source>
+				<target>Adoptiv- und Pflegekinder. Ihre Adoptiv- oder Pflegeeltern werden zu weiteren Beziehungen.</target>
+			</trans-unit>
+			<trans-unit id="message.severalParents" resname="message.severalParents">
+				<source>People with more than one pair of birth parents. The first one is used.</source>
+				<target>Personen mit mehr als einem leiblichen Elternpaar. Das erste wird verwendet.</target>
+			</trans-unit>
+			<trans-unit id="tab.export" resname="tab.export">
+				<source>Export</source>
+				<target>Export</target>
+			</trans-unit>
+			<trans-unit id="export.title" resname="export.title">
+				<source>Export the family tree "%s"</source>
+				<target>Stammbaum „%s“ exportieren</target>
+			</trans-unit>
+			<trans-unit id="export.select" resname="export.select">
+				<source>Select a family tree</source>
+				<target>Stammbaum auswählen</target>
+			</trans-unit>
+			<trans-unit id="export.select.description" resname="export.select.description">
+				<source>Select the folder of a family tree in the page tree or here:</source>
+				<target>Wählen Sie den Ordner eines Stammbaums im Seitenbaum oder hier aus:</target>
+			</trans-unit>
+			<trans-unit id="export.noTree" resname="export.noTree">
+				<source>There is no family tree you may read.</source>
+				<target>Es gibt keinen Stammbaum, den Sie lesen dürfen.</target>
+			</trans-unit>
+			<trans-unit id="export.version" resname="export.version">
+				<source>GEDCOM version</source>
+				<target>GEDCOM-Version</target>
+			</trans-unit>
+			<trans-unit id="export.version.5.5.1" resname="export.version.5.5.1">
+				<source>5.5.1 (readable for most programs)</source>
+				<target>5.5.1 (für die meisten Programme lesbar)</target>
+			</trans-unit>
+			<trans-unit id="export.version.5.5.5" resname="export.version.5.5.5">
+				<source>5.5.5</source>
+				<target>5.5.5</target>
+			</trans-unit>
+			<trans-unit id="export.livingPeople" resname="export.livingPeople">
+				<source>Living people</source>
+				<target>Lebende Personen</target>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.names" resname="export.livingPeople.names">
+				<source>Only name, sex and family links</source>
+				<target>Nur Name, Geschlecht und Familienverbindungen</target>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.complete" resname="export.livingPeople.complete">
+				<source>Complete</source>
+				<target>Vollständig</target>
+			</trans-unit>
+			<trans-unit id="export.livingPeople.none" resname="export.livingPeople.none">
+				<source>Leave out</source>
+				<target>Weglassen</target>
+			</trans-unit>
+			<trans-unit id="export.livingAge" resname="export.livingAge">
+				<source>Maximum age in years</source>
+				<target>Höchstalter in Jahren</target>
+			</trans-unit>
+			<trans-unit id="export.livingAge.description" resname="export.livingAge.description">
+				<source>People count as living if there is no sign of their death and they may have been born at most this number of years ago, or if their address is in use. The default is the setting "aliveMaxAge" of this family tree in genealogy.</source>
+				<target>Personen gelten als lebend, wenn nichts auf ihren Tod hinweist und sie vor höchstens so vielen Jahren geboren sein können, oder wenn ihre Adresse aktuell ist. Der Standardwert ist die Einstellung „aliveMaxAge“ dieses Stammbaums in genealogy.</target>
+			</trans-unit>
+			<trans-unit id="export.withContacts" resname="export.withContacts">
+				<source>With phone numbers, email addresses and addresses of living people</source>
+				<target>Mit Telefonnummern, E-Mail-Adressen und Adressen lebender Personen</target>
+			</trans-unit>
+			<trans-unit id="export.submitter" resname="export.submitter">
+				<source>Author of the file</source>
+				<target>Verfasser der Datei</target>
+			</trans-unit>
+			<trans-unit id="export.submitter.description" resname="export.submitter.description">
+				<source>This name is written into the file.</source>
+				<target>Dieser Name wird in die Datei geschrieben.</target>
+			</trans-unit>
+			<trans-unit id="export.update" resname="export.update">
+				<source>Update preview</source>
+				<target>Vorschau aktualisieren</target>
+			</trans-unit>
+			<trans-unit id="export.download" resname="export.download">
+				<source>Download file</source>
+				<target>Datei herunterladen</target>
+			</trans-unit>
+			<trans-unit id="export.preview" resname="export.preview">
+				<source>Content of the file</source>
+				<target>Inhalt der Datei</target>
+			</trans-unit>
+			<trans-unit id="export.size" resname="export.size">
+				<source>File size: %s</source>
+				<target>Dateigröße: %s</target>
+			</trans-unit>
+			<trans-unit id="export.remarks" resname="export.remarks">
+				<source>Please note</source>
+				<target>Bitte beachten</target>
+			</trans-unit>
+			<trans-unit id="export.comments" resname="export.comments">
+				<source>Comments and photos are exported as they are. Those of deceased people may also mention or show living people.</source>
+				<target>Kommentare und Fotos werden unverändert exportiert. Auch die von Verstorbenen können lebende Personen erwähnen oder zeigen.</target>
+			</trans-unit>
+			<trans-unit id="remark.living.names" resname="remark.living.names">
+				<source>Living people: only their name, sex and family links are in the file.</source>
+				<target>Lebende Personen: Nur Name, Geschlecht und Familienverbindungen stehen in der Datei.</target>
+			</trans-unit>
+			<trans-unit id="remark.living.complete" resname="remark.living.complete">
+				<source>Living people: all their data is in the file. Please pass it on only with their consent.</source>
+				<target>Lebende Personen: Alle ihre Daten stehen in der Datei. Bitte geben Sie sie nur mit deren Einverständnis weiter.</target>
+			</trans-unit>
+			<trans-unit id="remark.living.none" resname="remark.living.none">
+				<source>Living people were left out.</source>
+				<target>Lebende Personen wurden weggelassen.</target>
+			</trans-unit>
+			<trans-unit id="remark.unknownAge" resname="remark.unknownAge">
+				<source>People without any date, also not at their relatives. To be on the safe side, they count as living.</source>
+				<target>Personen ohne jedes Datum, auch nicht bei ihren Verwandten. Zur Sicherheit gelten sie als lebend.</target>
+			</trans-unit>
+			<trans-unit id="remark.contacts" resname="remark.contacts">
+				<source>Addresses, phone numbers and email addresses were left out.</source>
+				<target>Adressen, Telefonnummern und E-Mail-Adressen wurden weggelassen.</target>
+			</trans-unit>
+			<trans-unit id="remark.files" resname="remark.files">
+				<source>Photos and other files are not in the file. To take them along, select "With photos and other files".</source>
+				<target>Fotos und andere Dateien sind nicht in der Datei. Um sie mitzunehmen, wählen Sie „Mit Fotos und anderen Dateien“.</target>
+			</trans-unit>
+			<trans-unit id="remark.between" resname="remark.between">
+				<source>Dates with the precision "between", but without a second date. They are exported as "about".</source>
+				<target>Daten mit der Genauigkeit „zwischen“, aber ohne zweites Datum. Sie werden als „um“ exportiert.</target>
+			</trans-unit>
+			<trans-unit id="remark.diverse" resname="remark.diverse">
+				<source>The sex "divers" does not exist in version 5.5.1. It is exported as unknown.</source>
+				<target>Das Geschlecht „divers“ gibt es in Version 5.5.1 nicht. Es wird als unbekannt exportiert.</target>
+			</trans-unit>
+			<trans-unit id="remark.hidden" resname="remark.hidden">
+				<source>Hidden people are not exported.</source>
+				<target>Verborgene Personen werden nicht exportiert.</target>
+			</trans-unit>
+			<trans-unit id="remark.missingParent" resname="remark.missingParent">
+				<source>The mother or the father is hidden or not in this family tree. The link is not exported.</source>
+				<target>Die Mutter oder der Vater ist verborgen oder nicht in diesem Stammbaum. Die Verbindung wird nicht exportiert.</target>
+			</trans-unit>
+			<trans-unit id="tab.import" resname="tab.import">
+				<source>Import</source>
+				<target>Import</target>
+			</trans-unit>
+			<trans-unit id="tab.history" resname="tab.history">
+				<source>History of imports</source>
+				<target>Bisherige Importe</target>
+			</trans-unit>
+			<trans-unit id="index.title" resname="index.title">
+				<source>Import a GEDCOM file</source>
+				<target>GEDCOM-Datei importieren</target>
+			</trans-unit>
+			<trans-unit id="index.description" resname="index.description">
+				<source>The file is checked first. You see its content before anything is saved in the family tree.</source>
+				<target>Die Datei wird zuerst geprüft. Sie sehen ihren Inhalt, bevor etwas im Stammbaum gespeichert wird.</target>
+			</trans-unit>
+			<trans-unit id="check.nothingSaved" resname="check.nothingSaved">
+				<source>Nothing was saved yet.</source>
+				<target>Es wurde noch nichts gespeichert.</target>
+			</trans-unit>
+			<trans-unit id="check.withoutField.description" resname="check.withoutField.description">
+				<source>The extension genealogy has no field for this data. It is added to the comment, together with the GEDCOM field it comes from.</source>
+				<target>Die Extension genealogy hat für diese Daten kein Feld. Sie werden in den Kommentar übernommen, zusammen mit dem GEDCOM-Feld, aus dem sie stammen.</target>
+			</trans-unit>
+			<trans-unit id="import.title" resname="import.title">
+				<source>Import</source>
+				<target>Import</target>
+			</trans-unit>
+			<trans-unit id="import.folder" resname="import.folder">
+				<source>Destination</source>
+				<target>Ziel</target>
+			</trans-unit>
+			<trans-unit id="import.folder.description" resname="import.folder.description">
+				<source>Only folders without people are offered.</source>
+				<target>Es werden nur Ordner ohne Personen angeboten.</target>
+			</trans-unit>
+			<trans-unit id="import.newTree" resname="import.newTree">
+				<source>New family tree</source>
+				<target>Neuer Stammbaum</target>
+			</trans-unit>
+			<trans-unit id="import.newTitle" resname="import.newTitle">
+				<source>Title of the new family tree</source>
+				<target>Titel des neuen Stammbaums</target>
+			</trans-unit>
+			<trans-unit id="import.newTitle.description" resname="import.newTitle.description">
+				<source>The import creates a folder with this title and the folder "Data" for places, sources and other records.</source>
+				<target>Der Import legt einen Ordner mit diesem Titel an und darin den Ordner „Data“ für Orte, Quellen und andere Datensätze.</target>
+			</trans-unit>
+			<trans-unit id="import.start" resname="import.start">
+				<source>Import %s people</source>
+				<target>%s Personen importieren</target>
+			</trans-unit>
+			<trans-unit id="import.done" resname="import.done">
+				<source>The file was imported.</source>
+				<target>Die Datei wurde importiert.</target>
+			</trans-unit>
+			<trans-unit id="import.noTarget" resname="import.noTarget">
+				<source>There is no empty folder where you may import people. Please ask an administrator to create one.</source>
+				<target>Es gibt keinen leeren Ordner, in den Sie Personen importieren dürfen. Bitte lassen Sie einen von einem Administrator anlegen.</target>
+			</trans-unit>
+			<trans-unit id="import.notImportable" resname="import.notImportable">
+				<source>This file can not be imported, because it contains no people or people who are their own ancestor.</source>
+				<target>Diese Datei kann nicht importiert werden, weil sie keine Personen enthält oder Personen, die ihre eigenen Vorfahren sind.</target>
+			</trans-unit>
+			<trans-unit id="error.expired" resname="error.expired">
+				<source>The file is no longer available. Please select it again.</source>
+				<target>Die Datei ist nicht mehr verfügbar. Bitte wählen Sie sie erneut aus.</target>
+			</trans-unit>
+			<trans-unit id="error.target" resname="error.target">
+				<source>People can only be imported into a folder without people for which you have the necessary rights. A new family tree needs a title.</source>
+				<target>Personen können nur in einen Ordner ohne Personen importiert werden, für den Sie die nötigen Rechte haben. Ein neuer Stammbaum braucht einen Titel.</target>
+			</trans-unit>
+			<trans-unit id="error.notImportable" resname="error.notImportable">
+				<source>This file can not be imported, because it contains no people or people who are their own ancestor.</source>
+				<target>Diese Datei kann nicht importiert werden, weil sie keine Personen enthält oder Personen, die ihre eigenen Vorfahren sind.</target>
+			</trans-unit>
+			<trans-unit id="error.permissions" resname="error.permissions">
+				<source>Nothing was imported. You are not allowed to edit these tables or fields: %s</source>
+				<target>Es wurde nichts importiert. Sie dürfen diese Tabellen oder Felder nicht bearbeiten: %s</target>
+			</trans-unit>
+			<trans-unit id="error.import" resname="error.import">
+				<source>The import failed and nothing was saved. Message: %s</source>
+				<target>Der Import ist fehlgeschlagen, es wurde nichts gespeichert. Meldung: %s</target>
+			</trans-unit>
+			<trans-unit id="error.access" resname="error.access">
+				<source>This does not exist or you have no access to it.</source>
+				<target>Das existiert nicht, oder Sie haben keinen Zugriff darauf.</target>
+			</trans-unit>
+			<trans-unit id="error.confirm" resname="error.confirm">
+				<source>Please confirm that the import should be undone.</source>
+				<target>Bitte bestätigen Sie, dass der Import rückgängig gemacht werden soll.</target>
+			</trans-unit>
+			<trans-unit id="error.confirmMerge" resname="error.confirmMerge">
+				<source>Please confirm that the file should be merged into the family tree.</source>
+				<target>Bitte bestätigen Sie, dass die Datei mit dem Stammbaum zusammengeführt werden soll.</target>
+			</trans-unit>
+			<trans-unit id="error.undo" resname="error.undo">
+				<source>The import could not be undone. Nothing was changed.</source>
+				<target>Der Import konnte nicht rückgängig gemacht werden. Es wurde nichts geändert.</target>
+			</trans-unit>
+			<trans-unit id="error.undone" resname="error.undone">
+				<source>This import was already undone.</source>
+				<target>Dieser Import wurde bereits rückgängig gemacht.</target>
+			</trans-unit>
+			<trans-unit id="history.title" resname="history.title">
+				<source>History of imports</source>
+				<target>Bisherige Importe</target>
+			</trans-unit>
+			<trans-unit id="history.date" resname="history.date">
+				<source>Date</source>
+				<target>Datum</target>
+			</trans-unit>
+			<trans-unit id="history.user" resname="history.user">
+				<source>User</source>
+				<target>Benutzer</target>
+			</trans-unit>
+			<trans-unit id="history.file" resname="history.file">
+				<source>File</source>
+				<target>Datei</target>
+			</trans-unit>
+			<trans-unit id="history.tree" resname="history.tree">
+				<source>Family tree</source>
+				<target>Stammbaum</target>
+			</trans-unit>
+			<trans-unit id="history.people" resname="history.people">
+				<source>People</source>
+				<target>Personen</target>
+			</trans-unit>
+			<trans-unit id="history.state" resname="history.state">
+				<source>State</source>
+				<target>Status</target>
+			</trans-unit>
+			<trans-unit id="history.imported" resname="history.imported">
+				<source>imported</source>
+				<target>importiert</target>
+			</trans-unit>
+			<trans-unit id="history.undone" resname="history.undone">
+				<source>undone</source>
+				<target>rückgängig gemacht</target>
+			</trans-unit>
+			<trans-unit id="history.details" resname="history.details">
+				<source>Details</source>
+				<target>Details</target>
+			</trans-unit>
+			<trans-unit id="history.empty" resname="history.empty">
+				<source>Nothing was imported yet.</source>
+				<target>Es wurde noch nichts importiert.</target>
+			</trans-unit>
+			<trans-unit id="show.title" resname="show.title">
+				<source>Import of %s</source>
+				<target>Import von %s</target>
+			</trans-unit>
+			<trans-unit id="show.program" resname="show.program">
+				<source>Written by %s</source>
+				<target>Erstellt mit %s</target>
+			</trans-unit>
+			<trans-unit id="show.tree" resname="show.tree">
+				<source>Family tree: %s</source>
+				<target>Stammbaum: %s</target>
+			</trans-unit>
+			<trans-unit id="show.undone" resname="show.undone">
+				<source>This import was undone</source>
+				<target>Dieser Import wurde rückgängig gemacht</target>
+			</trans-unit>
+			<trans-unit id="show.records" resname="show.records">
+				<source>New records</source>
+				<target>Neue Datensätze</target>
+			</trans-unit>
+			<trans-unit id="table.person" resname="table.person">
+				<source>People</source>
+				<target>Personen</target>
+			</trans-unit>
+			<trans-unit id="table.marriage" resname="table.marriage">
+				<source>Marriages and partners</source>
+				<target>Ehen und Partner</target>
+			</trans-unit>
+			<trans-unit id="table.furthername" resname="table.furthername">
+				<source>Further names</source>
+				<target>Weitere Namen</target>
+			</trans-unit>
+			<trans-unit id="table.event" resname="table.event">
+				<source>Events</source>
+				<target>Ereignisse</target>
+			</trans-unit>
+			<trans-unit id="table.furtherrelation" resname="table.furtherrelation">
+				<source>Further relations</source>
+				<target>Weitere Beziehungen</target>
+			</trans-unit>
+			<trans-unit id="table.location" resname="table.location">
+				<source>Places</source>
+				<target>Orte</target>
+			</trans-unit>
+			<trans-unit id="table.source" resname="table.source">
+				<source>Sources</source>
+				<target>Quellen</target>
+			</trans-unit>
+			<trans-unit id="table.surnames" resname="table.surnames">
+				<source>Surnames</source>
+				<target>Nachnamen</target>
+			</trans-unit>
+			<trans-unit id="table.givennames" resname="table.givennames">
+				<source>Given names</source>
+				<target>Vornamen</target>
+			</trans-unit>
+			<trans-unit id="table.titles" resname="table.titles">
+				<source>Titles</source>
+				<target>Titel</target>
+			</trans-unit>
+			<trans-unit id="table.namesuffixes" resname="table.namesuffixes">
+				<source>Name additions</source>
+				<target>Namenszusätze</target>
+			</trans-unit>
+			<trans-unit id="table.denomination" resname="table.denomination">
+				<source>Denominations</source>
+				<target>Konfessionen</target>
+			</trans-unit>
+			<trans-unit id="table.profession" resname="table.profession">
+				<source>Professions</source>
+				<target>Berufe</target>
+			</trans-unit>
+			<trans-unit id="undo.title" resname="undo.title">
+				<source>Undo this import</source>
+				<target>Diesen Import rückgängig machen</target>
+			</trans-unit>
+			<trans-unit id="undo.description" resname="undo.description">
+				<source>All records and photos of this import are deleted. Names, places, sources and photos used by other people stay.</source>
+				<target>Alle Datensätze und Fotos dieses Imports werden gelöscht. Namen, Orte, Quellen und Fotos, die andere Personen verwenden, bleiben erhalten.</target>
+			</trans-unit>
+			<trans-unit id="undo.changed" resname="undo.changed">
+				<source>These people were changed after the import. The changes and photos added to them get lost.</source>
+				<target>Diese Personen wurden nach dem Import geändert. Die Änderungen und die hinzugefügten Fotos gehen verloren.</target>
+			</trans-unit>
+			<trans-unit id="undo.connected" resname="undo.connected">
+				<source>People who were not imported have parents from this import. They stay, but lose their parents.</source>
+				<target>Personen, die nicht importiert wurden, haben Eltern aus diesem Import. Sie bleiben erhalten, verlieren aber ihre Eltern.</target>
+			</trans-unit>
+			<trans-unit id="undo.confirm" resname="undo.confirm">
+				<source>Delete the %s imported people and their data</source>
+				<target>Die %s importierten Personen und ihre Daten löschen</target>
+			</trans-unit>
+			<trans-unit id="undo.start" resname="undo.start">
+				<source>Undo import</source>
+				<target>Import rückgängig machen</target>
+			</trans-unit>
+			<trans-unit id="undo.done" resname="undo.done">
+				<source>The import was undone.</source>
+				<target>Der Import wurde rückgängig gemacht.</target>
+			</trans-unit>
+			<trans-unit id="message.unknownRecord" resname="message.unknownRecord">
+				<source>Records of an unknown kind. They are not imported.</source>
+				<target>Datensätze unbekannter Art. Sie werden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.julianDate" resname="message.julianDate">
+				<source>Dates in the Julian calendar. They are kept as written and not converted. The original date is also added to the comment.</source>
+				<target>Daten im julianischen Kalender. Sie werden wie geschrieben übernommen und nicht umgerechnet. Das ursprüngliche Datum kommt zusätzlich in den Kommentar.</target>
+			</trans-unit>
+			<trans-unit id="export.withPhotos" resname="export.withPhotos">
+				<source>With photos and other files (ZIP file)</source>
+				<target>Mit Fotos und anderen Dateien (ZIP-Datei)</target>
+			</trans-unit>
+			<trans-unit id="export.withPhotos.description" resname="export.withPhotos.description">
+				<source>The ZIP file contains the GEDCOM file and the folder "media". The photos are not changed, so they may contain hidden data like the place where they were taken.</source>
+				<target>Die ZIP-Datei enthält die GEDCOM-Datei und den Ordner „media“. Die Fotos werden nicht verändert und können daher verborgene Daten enthalten, zum Beispiel den Aufnahmeort.</target>
+			</trans-unit>
+			<trans-unit id="remark.protectedFiles" resname="remark.protectedFiles">
+				<source>These photos and files also belong to people whose data is not completely in the file, for example living people. They were left out.</source>
+				<target>Diese Fotos und Dateien gehören auch zu Personen, deren Daten nicht vollständig in der Datei stehen, zum Beispiel zu lebenden Personen. Sie wurden weggelassen.</target>
+			</trans-unit>
+			<trans-unit id="remark.missingFiles" resname="remark.missingFiles">
+				<source>These photos and files do not exist any more, or you have no access to them in the file list.</source>
+				<target>Diese Fotos und Dateien existieren nicht mehr, oder Sie haben in der Dateiliste keinen Zugriff darauf.</target>
+			</trans-unit>
+			<trans-unit id="import.withPhotos" resname="import.withPhotos">
+				<source>Import photos and other files</source>
+				<target>Fotos und andere Dateien importieren</target>
+			</trans-unit>
+			<trans-unit id="import.photoFolder" resname="import.photoFolder">
+				<source>Folder for the photos</source>
+				<target>Ordner für die Fotos</target>
+			</trans-unit>
+			<trans-unit id="import.photoFolder.description" resname="import.photoFolder.description">
+				<source>Number of the file storage and path, for example 1:/genealogy/images/. The folder is created if it does not exist. Existing files are not replaced. The default is the setting "mediaFolder" of genealogy.</source>
+				<target>Nummer des Dateispeichers und Pfad, zum Beispiel 1:/genealogy/images/. Der Ordner wird angelegt, wenn es ihn nicht gibt. Vorhandene Dateien werden nicht ersetzt. Der Standardwert ist die Einstellung „mediaFolder“ von genealogy.</target>
+			</trans-unit>
+			<trans-unit id="show.photoFolder" resname="show.photoFolder">
+				<source>Folder of the photos: %s</source>
+				<target>Ordner der Fotos: %s</target>
+			</trans-unit>
+			<trans-unit id="table.sys_file" resname="table.sys_file">
+				<source>Photos and files</source>
+				<target>Fotos und Dateien</target>
+			</trans-unit>
+			<trans-unit id="error.zip" resname="error.zip">
+				<source>The ZIP file is damaged or can not be read.</source>
+				<target>Die ZIP-Datei ist beschädigt oder kann nicht gelesen werden.</target>
+			</trans-unit>
+			<trans-unit id="error.zipContent" resname="error.zipContent">
+				<source>The ZIP file must contain exactly one GEDCOM file (.ged). Found: %s</source>
+				<target>Die ZIP-Datei muss genau eine GEDCOM-Datei (.ged) enthalten. Gefunden: %s</target>
+			</trans-unit>
+			<trans-unit id="error.noZip" resname="error.noZip">
+				<source>This server can not read ZIP files, because the PHP extension "zip" is missing.</source>
+				<target>Dieser Server kann keine ZIP-Dateien lesen, weil die PHP-Erweiterung „zip“ fehlt.</target>
+			</trans-unit>
+			<trans-unit id="error.photoFolder" resname="error.photoFolder">
+				<source>Nothing was saved. The folder "%s" for the photos is not valid, or you may not save files there.</source>
+				<target>Es wurde nichts gespeichert. Der Ordner „%s“ für die Fotos ist ungültig, oder Sie dürfen dort keine Dateien speichern.</target>
+			</trans-unit>
+			<trans-unit id="message.mediaNotInFile" resname="message.mediaNotInFile">
+				<source>Photos and other files. They are not part of a GEDCOM file. To import them, select a ZIP file with the GEDCOM file and the photos.</source>
+				<target>Fotos und andere Dateien. Sie sind nicht Teil einer GEDCOM-Datei. Um sie zu importieren, wählen Sie eine ZIP-Datei mit der GEDCOM-Datei und den Fotos aus.</target>
+			</trans-unit>
+			<trans-unit id="message.missingFile" resname="message.missingFile">
+				<source>Photos or other files that are not in the ZIP file.</source>
+				<target>Fotos oder andere Dateien, die nicht in der ZIP-Datei sind.</target>
+			</trans-unit>
+			<trans-unit id="message.fileType" resname="message.fileType">
+				<source>Files of a kind that genealogy can not show. They are not imported.</source>
+				<target>Dateien einer Art, die genealogy nicht anzeigen kann. Sie werden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.unusedFile" resname="message.unusedFile">
+				<source>Files in the ZIP file that belong to nobody. They are not imported.</source>
+				<target>Dateien in der ZIP-Datei, die zu niemandem gehören. Sie werden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.tooManyFiles" resname="message.tooManyFiles">
+				<source>Too many files at one person. Genealogy allows 25 photos and one other file.</source>
+				<target>Zu viele Dateien bei einer Person. Genealogy erlaubt 25 Fotos und eine andere Datei.</target>
+			</trans-unit>
+			<trans-unit id="message.damagedFile" resname="message.damagedFile">
+				<source>Photos or files that are damaged or whose content does not match their name. They were not imported.</source>
+				<target>Fotos oder Dateien, die beschädigt sind oder deren Inhalt nicht zu ihrem Namen passt. Sie wurden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.mediaOfSource" resname="message.mediaOfSource">
+				<source>Photos of sources. Genealogy has no field for them, so they are not imported.</source>
+				<target>Fotos von Quellen. Genealogy hat dafür kein Feld, daher werden sie nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.unusedSource" resname="message.unusedSource">
+				<source>Sources that no person, family or event in the file refers to</source>
+				<target>Quellen, auf die keine Person, keine Familie und kein Ereignis in der Datei verweist</target>
+			</trans-unit>
+			<trans-unit id="message.mediaWithoutFile" resname="message.mediaWithoutFile">
+				<source>Photos without a file name. They are not imported.</source>
+				<target>Fotos ohne Dateinamen. Sie werden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="error.tree" resname="error.tree">
+				<source>This family tree does not exist or you have no access to it.</source>
+				<target>Dieser Stammbaum existiert nicht, oder Sie haben keinen Zugriff darauf.</target>
+			</trans-unit>
+			<trans-unit id="merge.tree" resname="merge.tree">
+				<source>Family tree</source>
+				<target>Stammbaum</target>
+			</trans-unit>
+			<trans-unit id="merge.title" resname="merge.title">
+				<source>%1$s compared with "%2$s"</source>
+				<target>%1$s im Vergleich mit „%2$s“</target>
+			</trans-unit>
+			<trans-unit id="merge.hidden" resname="merge.hidden">
+				<source>hidden</source>
+				<target>verborgen</target>
+			</trans-unit>
+			<trans-unit id="merge.unchanged" resname="merge.unchanged">
+				<source>Nothing new</source>
+				<target>Nichts Neues</target>
+			</trans-unit>
+			<trans-unit id="merge.column.person" resname="merge.column.person">
+				<source>Person</source>
+				<target>Person</target>
+			</trans-unit>
+			<trans-unit id="merge.kind.addition" resname="merge.kind.addition">
+				<source>additional</source>
+				<target>zusätzlich</target>
+			</trans-unit>
+			<trans-unit id="merge.kind.moreExact" resname="merge.kind.moreExact">
+				<source>more exact</source>
+				<target>genauer</target>
+			</trans-unit>
+			<trans-unit id="merge.kind.difference" resname="merge.kind.difference">
+				<source>different</source>
+				<target>abweichend</target>
+			</trans-unit>
+			<trans-unit id="match.for.link" resname="match.for.link">
+				<source>reference number</source>
+				<target>Referenznummer</target>
+			</trans-unit>
+			<trans-unit id="match.for.hint" resname="match.for.hint">
+				<source>same ID as in an earlier export or import</source>
+				<target>gleiche ID wie bei einem früheren Export oder Import</target>
+			</trans-unit>
+			<trans-unit id="match.for.name" resname="match.for.name">
+				<source>name</source>
+				<target>Name</target>
+			</trans-unit>
+			<trans-unit id="match.for.givenName" resname="match.for.givenName">
+				<source>first name</source>
+				<target>Vorname</target>
+			</trans-unit>
+			<trans-unit id="match.for.birth" resname="match.for.birth">
+				<source>birth</source>
+				<target>Geburt</target>
+			</trans-unit>
+			<trans-unit id="match.for.death" resname="match.for.death">
+				<source>death</source>
+				<target>Tod</target>
+			</trans-unit>
+			<trans-unit id="match.for.place" resname="match.for.place">
+				<source>place</source>
+				<target>Ort</target>
+			</trans-unit>
+			<trans-unit id="match.for.relatives" resname="match.for.relatives">
+				<source>relatives</source>
+				<target>Verwandte</target>
+			</trans-unit>
+			<trans-unit id="match.against.sex" resname="match.against.sex">
+				<source>different sex</source>
+				<target>anderes Geschlecht</target>
+			</trans-unit>
+			<trans-unit id="match.against.givenName" resname="match.against.givenName">
+				<source>different first name</source>
+				<target>anderer Vorname</target>
+			</trans-unit>
+			<trans-unit id="match.against.birth" resname="match.against.birth">
+				<source>different birth</source>
+				<target>andere Geburt</target>
+			</trans-unit>
+			<trans-unit id="match.against.death" resname="match.against.death">
+				<source>different death</source>
+				<target>anderer Tod</target>
+			</trans-unit>
+			<trans-unit id="match.against.parents" resname="match.against.parents">
+				<source>different parents</source>
+				<target>andere Eltern</target>
+			</trans-unit>
+			<trans-unit id="match.against.unknownName" resname="match.against.unknownName">
+				<source>first name unknown</source>
+				<target>Vorname unbekannt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.title" resname="merge.field.title">
+				<source>Title</source>
+				<target>Titel</target>
+			</trans-unit>
+			<trans-unit id="merge.field.first_name" resname="merge.field.first_name">
+				<source>First name</source>
+				<target>Vornamen</target>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_name" resname="merge.field.birth_name">
+				<source>Surname at birth</source>
+				<target>Geburtsname</target>
+			</trans-unit>
+			<trans-unit id="merge.field.name_suffix" resname="merge.field.name_suffix">
+				<source>Name suffix</source>
+				<target>Namenszusatz</target>
+			</trans-unit>
+			<trans-unit id="merge.field.gender" resname="merge.field.gender">
+				<source>Sex</source>
+				<target>Geschlecht</target>
+			</trans-unit>
+			<trans-unit id="merge.field.life_location" resname="merge.field.life_location">
+				<source>Life location</source>
+				<target>Lebensmittelpunkt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.city" resname="merge.field.city">
+				<source>City of the address</source>
+				<target>Ort der Adresse</target>
+			</trans-unit>
+			<trans-unit id="merge.field.profession" resname="merge.field.profession">
+				<source>Profession</source>
+				<target>Beruf</target>
+			</trans-unit>
+			<trans-unit id="merge.field.denomination" resname="merge.field.denomination">
+				<source>Denomination</source>
+				<target>Konfession</target>
+			</trans-unit>
+			<trans-unit id="merge.field.deceased" resname="merge.field.deceased">
+				<source>Deceased, year unknown</source>
+				<target>Verstorben, Jahr unbekannt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.death_reason" resname="merge.field.death_reason">
+				<source>Cause of death</source>
+				<target>Todesursache</target>
+			</trans-unit>
+			<trans-unit id="merge.field.address" resname="merge.field.address">
+				<source>Address</source>
+				<target>Adresse</target>
+			</trans-unit>
+			<trans-unit id="merge.field.address_zip" resname="merge.field.address_zip">
+				<source>ZIP code of the address</source>
+				<target>Postleitzahl der Adresse</target>
+			</trans-unit>
+			<trans-unit id="merge.field.address_latitude" resname="merge.field.address_latitude">
+				<source>Coordinates of the address</source>
+				<target>Koordinaten der Adresse</target>
+			</trans-unit>
+			<trans-unit id="merge.field.phone" resname="merge.field.phone">
+				<source>Phone</source>
+				<target>Telefon</target>
+			</trans-unit>
+			<trans-unit id="merge.field.mobile" resname="merge.field.mobile">
+				<source>Mobile</source>
+				<target>Mobiltelefon</target>
+			</trans-unit>
+			<trans-unit id="merge.field.email" resname="merge.field.email">
+				<source>Email</source>
+				<target>E-Mail</target>
+			</trans-unit>
+			<trans-unit id="merge.field.call_name" resname="merge.field.call_name">
+				<source>Call name</source>
+				<target>Rufname</target>
+			</trans-unit>
+			<trans-unit id="merge.field.nickname" resname="merge.field.nickname">
+				<source>Nickname</source>
+				<target>Spitzname</target>
+			</trans-unit>
+			<trans-unit id="merge.field.education" resname="merge.field.education">
+				<source>Education</source>
+				<target>Ausbildung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.source_general" resname="merge.field.source_general">
+				<source>General sources</source>
+				<target>Allgemeine Quellen</target>
+			</trans-unit>
+			<trans-unit id="merge.field.comment" resname="merge.field.comment">
+				<source>Comment</source>
+				<target>Kommentar</target>
+			</trans-unit>
+			<trans-unit id="merge.field.father" resname="merge.field.father">
+				<source>Father</source>
+				<target>Vater</target>
+			</trans-unit>
+			<trans-unit id="merge.field.mother" resname="merge.field.mother">
+				<source>Mother</source>
+				<target>Mutter</target>
+			</trans-unit>
+			<trans-unit id="merge.field.partner" resname="merge.field.partner">
+				<source>New marriage or partnership</source>
+				<target>Neue Ehe oder Partnerschaft</target>
+			</trans-unit>
+			<trans-unit id="merge.field.m_marriage_name" resname="merge.field.m_marriage_name">
+				<source>Husband's name after the marriage</source>
+				<target>Ehename des Mannes</target>
+			</trans-unit>
+			<trans-unit id="merge.field.f_marriage_name" resname="merge.field.f_marriage_name">
+				<source>Wife's name after the marriage</source>
+				<target>Ehename der Frau</target>
+			</trans-unit>
+			<trans-unit id="merge.field.m_comment" resname="merge.field.m_comment">
+				<source>Comment of the marriage</source>
+				<target>Kommentar zur Ehe</target>
+			</trans-unit>
+			<trans-unit id="merge.field.birth" resname="merge.field.birth">
+				<source>Birth</source>
+				<target>Geburt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_location" resname="merge.field.birth_location">
+				<source>Place of birth</source>
+				<target>Geburtsort</target>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_source" resname="merge.field.birth_source">
+				<source>Source of birth</source>
+				<target>Quelle der Geburt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism" resname="merge.field.baptism">
+				<source>Baptism</source>
+				<target>Taufe</target>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism_location" resname="merge.field.baptism_location">
+				<source>Place of baptism</source>
+				<target>Taufort</target>
+			</trans-unit>
+			<trans-unit id="merge.field.baptism_source" resname="merge.field.baptism_source">
+				<source>Source of baptism</source>
+				<target>Quelle der Taufe</target>
+			</trans-unit>
+			<trans-unit id="merge.field.death" resname="merge.field.death">
+				<source>Death</source>
+				<target>Tod</target>
+			</trans-unit>
+			<trans-unit id="merge.field.death_location" resname="merge.field.death_location">
+				<source>Place of death</source>
+				<target>Sterbeort</target>
+			</trans-unit>
+			<trans-unit id="merge.field.death_source" resname="merge.field.death_source">
+				<source>Source of death</source>
+				<target>Quelle des Todes</target>
+			</trans-unit>
+			<trans-unit id="merge.field.burial" resname="merge.field.burial">
+				<source>Burial</source>
+				<target>Bestattung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.burial_location" resname="merge.field.burial_location">
+				<source>Place of burial</source>
+				<target>Bestattungsort</target>
+			</trans-unit>
+			<trans-unit id="merge.field.burial_source" resname="merge.field.burial_source">
+				<source>Source of burial</source>
+				<target>Quelle der Bestattung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage" resname="merge.field.marriage">
+				<source>Marriage</source>
+				<target>Hochzeit</target>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage_location" resname="merge.field.marriage_location">
+				<source>Place of marriage</source>
+				<target>Ort der Hochzeit</target>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage_source" resname="merge.field.marriage_source">
+				<source>Source of marriage</source>
+				<target>Quelle der Hochzeit</target>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce" resname="merge.field.divorce">
+				<source>Divorce</source>
+				<target>Scheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce_location" resname="merge.field.divorce_location">
+				<source>Place of divorce</source>
+				<target>Ort der Scheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.divorce_source" resname="merge.field.divorce_source">
+				<source>Source of divorce</source>
+				<target>Quelle der Scheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.compare" resname="merge.compare">
+				<source>Merge into an existing family tree</source>
+				<target>Mit einem vorhandenen Stammbaum zusammenführen</target>
+			</trans-unit>
+			<trans-unit id="merge.compare.description" resname="merge.compare.description">
+				<source>Shows which people of the file are already in the family tree and what the file knows about them. You decide what is used. Nothing is changed before you confirm it.</source>
+				<target>Zeigt, welche Personen der Datei schon im Stammbaum sind und was die Datei über sie weiß. Sie entscheiden, was verwendet wird. Es wird nichts geändert, bevor Sie es bestätigen.</target>
+			</trans-unit>
+			<trans-unit id="merge.compareStart" resname="merge.compareStart">
+				<source>Compare</source>
+				<target>Vergleichen</target>
+			</trans-unit>
+			<trans-unit id="merge.nothingSaved" resname="merge.nothingSaved">
+				<source>Nothing was changed in the family tree yet.</source>
+				<target>Im Stammbaum wurde noch nichts geändert.</target>
+			</trans-unit>
+			<trans-unit id="merge.keep" resname="merge.keep">
+				<source>You can pause at any time: after you saved a decision, the merge is kept until %s days after the last change. You find it in the tab "Import".</source>
+				<target>Sie können jederzeit eine Pause machen: Sobald Sie eine Entscheidung gespeichert haben, bleibt die Zusammenführung bis %s Tage nach der letzten Änderung erhalten. Sie finden sie im Reiter „Import“.</target>
+			</trans-unit>
+			<trans-unit id="merge.changed" resname="merge.changed">
+				<source>Nothing was merged. The family tree or the decisions were changed since you saw this page. Please check these people again:</source>
+				<target>Es wurde nichts zusammengeführt. Der Stammbaum oder die Entscheidungen wurden geändert, seit Sie diese Seite geöffnet haben. Bitte prüfen Sie diese Personen noch einmal:</target>
+			</trans-unit>
+			<trans-unit id="merge.saved" resname="merge.saved">
+				<source>Your decisions were saved. Relatives were compared again.</source>
+				<target>Ihre Entscheidungen wurden gespeichert. Die Verwandten wurden erneut verglichen.</target>
+			</trans-unit>
+			<trans-unit id="merge.done" resname="merge.done">
+				<source>The file was merged into the family tree.</source>
+				<target>Die Datei wurde mit dem Stammbaum zusammengeführt.</target>
+			</trans-unit>
+			<trans-unit id="merge.plan" resname="merge.plan">
+				<source>What the merge will do</source>
+				<target>Das passiert bei der Zusammenführung</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newPeople" resname="merge.plan.newPeople">
+				<source>people are added</source>
+				<target>Personen werden hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedPeople" resname="merge.plan.changedPeople">
+				<source>people of the family tree are changed</source>
+				<target>Personen des Stammbaums werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.values" resname="merge.plan.values">
+				<source>values are added or replaced</source>
+				<target>Werte werden hinzugefügt oder ersetzt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newMarriages" resname="merge.plan.newMarriages">
+				<source>marriages or partnerships are added</source>
+				<target>Ehen oder Partnerschaften werden hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedMarriages" resname="merge.plan.changedMarriages">
+				<source>marriages or partnerships are changed</source>
+				<target>Ehen oder Partnerschaften werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newEvents" resname="merge.plan.newEvents">
+				<source>events are added to people and couples of the family tree</source>
+				<target>Ereignisse werden zu Personen und Paaren des Stammbaums hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedEvents" resname="merge.plan.changedEvents">
+				<source>events of the family tree are changed</source>
+				<target>Ereignisse des Stammbaums werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newNames" resname="merge.plan.newNames">
+				<source>further names are added to people of the family tree</source>
+				<target>weitere Namen werden zu Personen des Stammbaums hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedNames" resname="merge.plan.changedNames">
+				<source>further names of the family tree are changed</source>
+				<target>weitere Namen des Stammbaums werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedSources" resname="merge.plan.changedSources">
+				<source>sources of the family tree are changed</source>
+				<target>Quellen des Stammbaums werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newRelations" resname="merge.plan.newRelations">
+				<source>further relations are added</source>
+				<target>weitere Beziehungen werden hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.photos" resname="merge.photos">
+				<source>The file mentions photos or other files, but does not contain them. To merge them, select a ZIP file with the GEDCOM file and the photos.</source>
+				<target>Die Datei nennt Fotos oder andere Dateien, enthält sie aber nicht. Um sie zu übernehmen, wählen Sie eine ZIP-Datei mit der GEDCOM-Datei und den Fotos aus.</target>
+			</trans-unit>
+			<trans-unit id="merge.withNewPeople" resname="merge.withNewPeople">
+				<source>Add new people. Otherwise only people who are already in the family tree are completed.</source>
+				<target>Neue Personen hinzufügen. Sonst werden nur Personen ergänzt, die schon im Stammbaum sind.</target>
+			</trans-unit>
+			<trans-unit id="merge.skipUncertain" resname="merge.skipUncertain">
+				<source>Leave out all uncertain people who are not decided. They are not added and not connected with their relatives.</source>
+				<target>Alle unsicheren Personen ohne Entscheidung weglassen. Sie werden nicht hinzugefügt und nicht mit ihren Verwandten verbunden.</target>
+			</trans-unit>
+			<trans-unit id="merge.apply" resname="merge.apply">
+				<source>Apply</source>
+				<target>Anwenden</target>
+			</trans-unit>
+			<trans-unit id="merge.loop" resname="merge.loop">
+				<source>The merge is not possible, because these people would become their own ancestors:</source>
+				<target>Die Zusammenführung ist nicht möglich, weil diese Personen zu ihren eigenen Vorfahren würden:</target>
+			</trans-unit>
+			<trans-unit id="merge.confirm" resname="merge.confirm">
+				<source>Merge into "%s" as described above</source>
+				<target>Wie oben beschrieben mit „%s“ zusammenführen</target>
+			</trans-unit>
+			<trans-unit id="merge.start" resname="merge.start">
+				<source>Merge</source>
+				<target>Zusammenführen</target>
+			</trans-unit>
+			<trans-unit id="merge.undecided" resname="merge.undecided">
+				<source>The merge can start when all uncertain people are decided. Still open: %s</source>
+				<target>Die Zusammenführung kann beginnen, wenn über alle unsicheren Personen entschieden ist. Noch offen: %s</target>
+			</trans-unit>
+			<trans-unit id="merge.nothing" resname="merge.nothing">
+				<source>There is nothing to merge.</source>
+				<target>Es gibt nichts zusammenzuführen.</target>
+			</trans-unit>
+			<trans-unit id="merge.view.uncertain" resname="merge.view.uncertain">
+				<source>Uncertain</source>
+				<target>Unsicher</target>
+			</trans-unit>
+			<trans-unit id="merge.view.certain" resname="merge.view.certain">
+				<source>Recognized</source>
+				<target>Erkannt</target>
+			</trans-unit>
+			<trans-unit id="merge.view.new" resname="merge.view.new">
+				<source>New</source>
+				<target>Neu</target>
+			</trans-unit>
+			<trans-unit id="merge.view.skipped" resname="merge.view.skipped">
+				<source>Left out</source>
+				<target>Weggelassen</target>
+			</trans-unit>
+			<trans-unit id="merge.view.uncertain.description" resname="merge.view.uncertain.description">
+				<source>Is one of these people the same? If nobody fits, select "New person".</source>
+				<target>Ist es eine dieser Personen? Wenn niemand passt, wählen Sie „Neue Person“.</target>
+			</trans-unit>
+			<trans-unit id="merge.view.certain.description" resname="merge.view.certain.description">
+				<source>Ticked values are used. If a value is different, the value of the family tree is kept unless you tick it. New texts are added below the existing comment. (+) stands for a new person.</source>
+				<target>Angekreuzte Werte werden übernommen. Bei einer Abweichung bleibt der Wert des Stammbaums erhalten, wenn Sie den anderen nicht ankreuzen. Neue Texte werden unter dem vorhandenen Kommentar ergänzt. (+) steht für eine neue Person.</target>
+			</trans-unit>
+			<trans-unit id="merge.view.new.description" resname="merge.view.new.description">
+				<source>Nobody in the family tree is similar enough. If somebody exists nevertheless, select the person on the right.</source>
+				<target>Niemand im Stammbaum ist ähnlich genug. Wenn es die Person trotzdem schon gibt, wählen Sie sie rechts aus.</target>
+			</trans-unit>
+			<trans-unit id="merge.view.skipped.description" resname="merge.view.skipped.description">
+				<source>These people are not merged. This includes people without name and relatives.</source>
+				<target>Diese Personen werden nicht übernommen. Dazu gehören Personen ohne Namen und Verwandte.</target>
+			</trans-unit>
+			<trans-unit id="merge.column.compared" resname="merge.column.compared">
+				<source>Family tree</source>
+				<target>Stammbaum</target>
+			</trans-unit>
+			<trans-unit id="merge.column.decision" resname="merge.column.decision">
+				<source>Decision</source>
+				<target>Entscheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.parents" resname="merge.parents">
+				<source>Parents</source>
+				<target>Eltern</target>
+			</trans-unit>
+			<trans-unit id="merge.partners" resname="merge.partners">
+				<source>Partners</source>
+				<target>Partner</target>
+			</trans-unit>
+			<trans-unit id="merge.children" resname="merge.children">
+				<source>Children</source>
+				<target>Kinder</target>
+			</trans-unit>
+			<trans-unit id="merge.save" resname="merge.save">
+				<source>Save decisions</source>
+				<target>Entscheidungen speichern</target>
+			</trans-unit>
+			<trans-unit id="merge.saveNext" resname="merge.saveNext">
+				<source>Save and next page</source>
+				<target>Speichern und nächste Seite</target>
+			</trans-unit>
+			<trans-unit id="merge.previous" resname="merge.previous">
+				<source>Previous page</source>
+				<target>Vorherige Seite</target>
+			</trans-unit>
+			<trans-unit id="merge.next" resname="merge.next">
+				<source>Next page</source>
+				<target>Nächste Seite</target>
+			</trans-unit>
+			<trans-unit id="merge.page" resname="merge.page">
+				<source>Page %1$s of %2$s</source>
+				<target>Seite %1$s von %2$s</target>
+			</trans-unit>
+			<trans-unit id="merge.decision" resname="merge.decision">
+				<source>Decision</source>
+				<target>Entscheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.decision.new" resname="merge.decision.new">
+				<source>New person</source>
+				<target>Neue Person</target>
+			</trans-unit>
+			<trans-unit id="merge.decision.skip" resname="merge.decision.skip">
+				<source>Leave out</source>
+				<target>Weglassen</target>
+			</trans-unit>
+			<trans-unit id="merge.default.uncertain" resname="merge.default.uncertain">
+				<source>– Please decide –</source>
+				<target>– Bitte entscheiden –</target>
+			</trans-unit>
+			<trans-unit id="merge.default.certain" resname="merge.default.certain">
+				<source>Automatic</source>
+				<target>Automatisch</target>
+			</trans-unit>
+			<trans-unit id="merge.default.new" resname="merge.default.new">
+				<source>Automatic: new person</source>
+				<target>Automatisch: neue Person</target>
+			</trans-unit>
+			<trans-unit id="merge.default.skipped" resname="merge.default.skipped">
+				<source>Automatic: leave out</source>
+				<target>Automatisch: weglassen</target>
+			</trans-unit>
+			<trans-unit id="merge.same" resname="merge.same">
+				<source>Same person as #%1$s %2$s</source>
+				<target>Dieselbe Person wie #%1$s %2$s</target>
+			</trans-unit>
+			<trans-unit id="merge.other" resname="merge.other">
+				<source>Other person: name or number</source>
+				<target>Andere Person: Name oder Nummer</target>
+			</trans-unit>
+			<trans-unit id="merge.refused" resname="merge.refused">
+				<source>The selected person does not exist or is already assigned to somebody else.</source>
+				<target>Die ausgewählte Person existiert nicht oder ist schon jemand anderem zugeordnet.</target>
+			</trans-unit>
+			<trans-unit id="merge.field.newEvent" resname="merge.field.newEvent">
+				<source>New event</source>
+				<target>Neues Ereignis</target>
+			</trans-unit>
+			<trans-unit id="merge.field.similarEvent" resname="merge.field.similarEvent">
+				<source>New event, although there is a similar one</source>
+				<target>Neues Ereignis, obwohl es ein ähnliches gibt</target>
+			</trans-unit>
+			<trans-unit id="merge.similarEvent" resname="merge.similarEvent">
+				<source>already in the family tree</source>
+				<target>schon im Stammbaum</target>
+			</trans-unit>
+			<trans-unit id="merge.field.event" resname="merge.field.event">
+				<source>Date of the event</source>
+				<target>Datum des Ereignisses</target>
+			</trans-unit>
+			<trans-unit id="merge.field.event_location" resname="merge.field.event_location">
+				<source>Place of the event</source>
+				<target>Ort des Ereignisses</target>
+			</trans-unit>
+			<trans-unit id="merge.field.event_source" resname="merge.field.event_source">
+				<source>Source of the event</source>
+				<target>Quelle des Ereignisses</target>
+			</trans-unit>
+			<trans-unit id="merge.field.event_text" resname="merge.field.event_text">
+				<source>Description of the event</source>
+				<target>Beschreibung des Ereignisses</target>
+			</trans-unit>
+			<trans-unit id="merge.field.author" resname="merge.field.author">
+				<source>Author of the source</source>
+				<target>Verfasser der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.publication" resname="merge.field.publication">
+				<source>Publication of the source</source>
+				<target>Veröffentlichung der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.archive" resname="merge.field.archive">
+				<source>Archive of the source</source>
+				<target>Archiv der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.call_number" resname="merge.field.call_number">
+				<source>Call number of the source</source>
+				<target>Signatur der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.newName" resname="merge.field.newName">
+				<source>Further name</source>
+				<target>Weiterer Name</target>
+			</trans-unit>
+			<trans-unit id="merge.field.name_source" resname="merge.field.name_source">
+				<source>Source of the further name</source>
+				<target>Quelle des weiteren Namens</target>
+			</trans-unit>
+			<trans-unit id="merge.field.name_type" resname="merge.field.name_type">
+				<source>Type of the further name</source>
+				<target>Art des weiteren Namens</target>
+			</trans-unit>
+			<trans-unit id="merge.field.married" resname="merge.field.married">
+				<source>Married</source>
+				<target>Verheiratet</target>
+			</trans-unit>
+			<trans-unit id="merge.field.marriage_type" resname="merge.field.marriage_type">
+				<source>Type of wedding</source>
+				<target>Art der Trauung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.divorced" resname="merge.field.divorced">
+				<source>Divorced</source>
+				<target>Geschieden</target>
+			</trans-unit>
+			<trans-unit id="match.for.decision" resname="match.for.decision">
+				<source>your decision</source>
+				<target>Ihre Entscheidung</target>
+			</trans-unit>
+			<trans-unit id="error.tooManyFields" resname="error.tooManyFields">
+				<source>Not everything was transmitted, so nothing was saved. The PHP setting "max_input_vars" is too low.</source>
+				<target>Es wurde nicht alles übertragen, daher wurde nichts gespeichert. Die PHP-Einstellung „max_input_vars“ ist zu niedrig.</target>
+			</trans-unit>
+			<trans-unit id="error.merge" resname="error.merge">
+				<source>Nothing was merged. %s</source>
+				<target>Es wurde nichts zusammengeführt. %s</target>
+			</trans-unit>
+			<trans-unit id="table.changedPeople" resname="table.changedPeople">
+				<source>Changed people</source>
+				<target>Geänderte Personen</target>
+			</trans-unit>
+			<trans-unit id="history.merged" resname="history.merged">
+				<source>merged</source>
+				<target>zusammengeführt</target>
+			</trans-unit>
+			<trans-unit id="undo.merge" resname="undo.merge">
+				<source>Values changed by the merge get their old content again.</source>
+				<target>Werte, die bei der Zusammenführung geändert wurden, bekommen ihren alten Inhalt zurück.</target>
+			</trans-unit>
+			<trans-unit id="undo.kept" resname="undo.kept">
+				<source>These values were changed again after the merge. They stay as they are now.</source>
+				<target>Diese Werte wurden nach der Zusammenführung noch einmal geändert. Sie bleiben, wie sie jetzt sind.</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.photos" resname="merge.plan.photos">
+				<source>photos and other files are added to people</source>
+				<target>Fotos und andere Dateien werden zu Personen hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.withPhotos" resname="merge.withPhotos">
+				<source>Add photos and other files. A photo that a person already has is never added again.</source>
+				<target>Fotos und andere Dateien hinzufügen. Ein Foto, das eine Person schon hat, wird nie noch einmal hinzugefügt.</target>
+			</trans-unit>
+			<trans-unit id="merge.branch" resname="merge.branch">
+				<source>Merge only the branch of this person of the file</source>
+				<target>Nur den Zweig dieser Person der Datei zusammenführen</target>
+			</trans-unit>
+			<trans-unit id="merge.branch.description" resname="merge.branch.description">
+				<source>Type a name to get suggestions. If the field is empty, the whole file is merged.</source>
+				<target>Geben Sie einen Namen ein, um Vorschläge zu erhalten. Bleibt das Feld leer, wird die ganze Datei zusammengeführt.</target>
+			</trans-unit>
+			<trans-unit id="merge.scope" resname="merge.scope">
+				<source>People of the branch</source>
+				<target>Personen des Zweigs</target>
+			</trans-unit>
+			<trans-unit id="merge.scope.ancestors" resname="merge.scope.ancestors">
+				<source>The person and all ancestors</source>
+				<target>Die Person und alle Vorfahren</target>
+			</trans-unit>
+			<trans-unit id="merge.scope.descendants" resname="merge.scope.descendants">
+				<source>The person and all descendants, with their partners</source>
+				<target>Die Person und alle Nachkommen mit ihren Partnern</target>
+			</trans-unit>
+			<trans-unit id="merge.scope.both" resname="merge.scope.both">
+				<source>The person, all ancestors and all descendants with their partners</source>
+				<target>Die Person, alle Vorfahren und alle Nachkommen mit ihren Partnern</target>
+			</trans-unit>
+			<trans-unit id="merge.branchUnknown" resname="merge.branchUnknown">
+				<source>There is no person "%s" in the file. Please select one of the suggestions for the branch, or leave the field empty.</source>
+				<target>In der Datei gibt es keine Person „%s“. Bitte wählen Sie für den Zweig einen der Vorschläge aus, oder lassen Sie das Feld leer.</target>
+			</trans-unit>
+			<trans-unit id="merge.outside" resname="merge.outside">
+				<source>%s people of the file do not belong to this branch. They are not merged. The branch is connected with those who are already in the family tree.</source>
+				<target>%s Personen der Datei gehören nicht zu diesem Zweig. Sie werden nicht übernommen. Der Zweig wird mit denen verbunden, die schon im Stammbaum sind.</target>
+			</trans-unit>
+			<trans-unit id="merge.field.photo" resname="merge.field.photo">
+				<source>Photo or file</source>
+				<target>Foto oder Datei</target>
+			</trans-unit>
+			<trans-unit id="merge.field.poster" resname="merge.field.poster">
+				<source>Poster of a file</source>
+				<target>Vorschaubild einer Datei</target>
+			</trans-unit>
+			<trans-unit id="merge.showPhoto" resname="merge.showPhoto">
+				<source>Show</source>
+				<target>Anzeigen</target>
+			</trans-unit>
+			<trans-unit id="merges.title" resname="merges.title">
+				<source>Paused merges</source>
+				<target>Unterbrochene Zusammenführungen</target>
+			</trans-unit>
+			<trans-unit id="merges.description" resname="merges.description">
+				<source>You can continue a merge until %s days after its last change. The files and your decisions are deleted then.</source>
+				<target>Sie können eine Zusammenführung bis %s Tage nach der letzten Änderung fortsetzen. Danach werden die Dateien und Ihre Entscheidungen gelöscht.</target>
+			</trans-unit>
+			<trans-unit id="merges.continue" resname="merges.continue">
+				<source>Continue</source>
+				<target>Fortsetzen</target>
+			</trans-unit>
+			<trans-unit id="merges.discard" resname="merges.discard">
+				<source>Delete</source>
+				<target>Löschen</target>
+			</trans-unit>
+			<trans-unit id="merges.confirm" resname="merges.confirm">
+				<source>Delete file and decisions</source>
+				<target>Datei und Entscheidungen löschen</target>
+			</trans-unit>
+			<trans-unit id="merge.discarded" resname="merge.discarded">
+				<source>The paused merge was deleted. The family tree was not changed.</source>
+				<target>Die unterbrochene Zusammenführung wurde gelöscht. Der Stammbaum wurde nicht geändert.</target>
+			</trans-unit>
+			<trans-unit id="error.confirmDiscard" resname="error.confirmDiscard">
+				<source>Please confirm that the paused merge should be deleted.</source>
+				<target>Bitte bestätigen Sie, dass die unterbrochene Zusammenführung gelöscht werden soll.</target>
+			</trans-unit>
+			<trans-unit id="count.sourceDetails" resname="count.sourceDetails">
+				<source>Source details</source>
+				<target>Quellenangaben</target>
+			</trans-unit>
+			<trans-unit id="table.sourcedetail" resname="table.sourcedetail">
+				<source>Source details</source>
+				<target>Quellenangaben</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.newSourceDetails" resname="merge.plan.newSourceDetails">
+				<source>source details are added to records of the family tree</source>
+				<target>Quellenangaben werden zu Datensätzen des Stammbaums hinzugefügt</target>
+			</trans-unit>
+			<trans-unit id="merge.plan.changedSourceDetails" resname="merge.plan.changedSourceDetails">
+				<source>source details of the family tree are changed</source>
+				<target>Quellenangaben des Stammbaums werden geändert</target>
+			</trans-unit>
+			<trans-unit id="merge.field.birth_name_source" resname="merge.field.birth_name_source">
+				<source>Source of the name at birth</source>
+				<target>Quelle des Geburtsnamens</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_name" resname="merge.field.detail_name">
+				<source>Source details of the name at birth</source>
+				<target>Quellenangaben zum Geburtsnamen</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_birth" resname="merge.field.detail_birth">
+				<source>Source details of the birth</source>
+				<target>Quellenangaben zur Geburt</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_baptism" resname="merge.field.detail_baptism">
+				<source>Source details of the baptism</source>
+				<target>Quellenangaben zur Taufe</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_death" resname="merge.field.detail_death">
+				<source>Source details of the death</source>
+				<target>Quellenangaben zum Tod</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_burial" resname="merge.field.detail_burial">
+				<source>Source details of the burial</source>
+				<target>Quellenangaben zur Bestattung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_marriage" resname="merge.field.detail_marriage">
+				<source>Source details of the marriage</source>
+				<target>Quellenangaben zur Hochzeit</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_divorce" resname="merge.field.detail_divorce">
+				<source>Source details of the divorce</source>
+				<target>Quellenangaben zur Scheidung</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_event" resname="merge.field.detail_event">
+				<source>Source details of the event</source>
+				<target>Quellenangaben zum Ereignis</target>
+			</trans-unit>
+			<trans-unit id="merge.field.detail_furthername" resname="merge.field.detail_furthername">
+				<source>Source details of the further name</source>
+				<target>Quellenangaben zum weiteren Namen</target>
+			</trans-unit>
+			<trans-unit id="merge.field.page" resname="merge.field.page">
+				<source>Page or number in the source</source>
+				<target>Seite oder Nummer in der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.quote" resname="merge.field.quote">
+				<source>Quote from the source</source>
+				<target>Zitat aus der Quelle</target>
+			</trans-unit>
+			<trans-unit id="merge.field.source_link" resname="merge.field.source_link">
+				<source>Link to the entry in the source</source>
+				<target>Link zum Eintrag in der Quelle</target>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

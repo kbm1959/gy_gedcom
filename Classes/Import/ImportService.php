@@ -22,7 +22,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  */
 final class ImportService
 {
-    private const TAG_LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang_tags.xlf:';
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,
@@ -52,7 +51,7 @@ final class ImportService
         $plan = $this->importPlanBuilder->build(
             $document,
             $this->countryListLoader->load(),
-            static fn (string $tag): string => (string)$GLOBALS['LANG']->sL(self::TAG_LABELS . $tag),
+            static fn (string $tag): string => (string)$GLOBALS['LANG']->sL(EventTypeLoader::TAG_LABELS . $tag),
             $this->eventTypeLoader->load($folder),
             $this->nameTypeLoader->load($folder)
         );

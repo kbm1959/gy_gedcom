@@ -31,12 +31,12 @@ final class EventMatcher
      * @return array{same:array<int, int>, similar:array<int, int>} Keys of the events in the family tree by key of the event
      *     in the file. "Similar" are events that may be the same, but the user has to decide.
      */
-    public function match(array $fileEvents, array $treeEvents): array
+    public function match(array $fileEvents, array $treeEvents, EventTypes $eventTypes = new EventTypes()): array
     {
         $scores = $similar = [];
         foreach ($fileEvents as $fileKey => $fileEvent) {
             foreach ($treeEvents as $treeKey => $treeEvent) {
-                if ($this->getType($fileEvent['fields']) !== $this->getType($treeEvent['fields'])) {
+                if ($this->getType($fileEvent['fields'], $eventTypes) !== $this->getType($treeEvent['fields'], $eventTypes)) {
                     continue;
                 }
                 $parts = [
@@ -70,11 +70,11 @@ final class EventMatcher
     /**
      * @param array<string, mixed> $fields
      */
-    private function getType(array $fields): string
+    private function getType(array $fields, EventTypes $eventTypes): string
     {
         $type = (string)$fields['event_type'] ?: EventTypes::OTHER;
 
-        return $type === EventTypes::OTHER ? $type . '|' . $this->nameComparer->normalize((string)($fields['event_name'] ?? '')) : $type;
+        return $type === EventTypes::OTHER ? $type . '|' . $this->nameComparer->normalize($eventTypes->getNameKey((string)($fields['event_name'] ?? ''))) : $type;
     }
 
     /**

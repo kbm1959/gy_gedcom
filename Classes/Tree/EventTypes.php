@@ -34,8 +34,9 @@ final class EventTypes
 
     /**
      * @param array<string, array<string, EventType>> $types By PERSON or COUPLE and the key of the type
+     * @param array<string, list<string>> $tagLabels Meaning of the tags for events without a type, in all languages
      */
-    public function __construct(private readonly array $types = [])
+    public function __construct(private readonly array $types = [], private readonly array $tagLabels = [])
     {
     }
 
@@ -98,6 +99,21 @@ final class EventTypes
         }
 
         return null;
+    }
+
+    /**
+     * Returns a text that is the same for the names an import in any language gives to an event without a type.
+     */
+    public function getNameKey(string $name): string
+    {
+        $name = $this->normalize($name);
+        foreach ($name === '' ? [] : $this->tagLabels as $tag => $labels) {
+            if (in_array($name, array_map($this->normalize(...), $labels), true)) {
+                return (string)$tag;
+            }
+        }
+
+        return $name;
     }
 
     /**
