@@ -23,7 +23,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 final class ImportService
 {
     private const TAG_LABELS = 'LLL:EXT:gy_gedcom/Resources/Private/Language/locallang_tags.xlf:';
-    public const LABEL_UNKNOWN = 'LLL:EXT:genealogy/Resources/Private/Language/locallang.xlf:tx_genealogy_domain_model.unknown';
 
     public function __construct(
         private readonly ConnectionPool $connectionPool,
@@ -109,7 +108,7 @@ final class ImportService
                 $newFolders = [$target['uid'], $target['dataFolder']];
             }
             $connection->beginTransaction();
-            $records = $this->importWriter->write($plan, $target['uid'], $target['dataFolder'], (string)$GLOBALS['LANG']->sL(self::LABEL_UNKNOWN), $files);
+            $records = $this->importWriter->write($plan, $target['uid'], $target['dataFolder'], $files);
             $records += array_filter(['sys_file' => $files, 'pages' => $newFolders]);
             $uid = $this->importRepository->add(
                 $target['uid'],

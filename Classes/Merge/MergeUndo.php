@@ -63,9 +63,8 @@ final class MergeUndo
      * Call this in a transaction, after the records created by the merge were deleted.
      *
      * @param list<Update> $updates
-     * @param string $unknown Text for unknown parts of the label of a person
      */
-    public function restore(array $updates, string $unknown): void
+    public function restore(array $updates): void
     {
         foreach ($updates as $update) {
             $row = $this->fetch($update['table'], $update['uid']);
@@ -111,7 +110,7 @@ final class MergeUndo
             if ($update['newLabel'] !== $update['label']) {
                 $columns['label_name'] = $isComplete && $row['label_name'] === $update['newLabel']
                     ? $update['label']
-                    : $this->buildLabel([...$row, ...$columns], $unknown);
+                    : $this->buildLabel([...$row, ...$columns]);
             }
             if ($columns !== []) {
                 $connection->update(self::PREFIX . $update['table'], [...$columns, 'tstamp' => $GLOBALS['EXEC_TIME']], ['uid' => $update['uid']]);
@@ -227,7 +226,7 @@ final class MergeUndo
     /**
      * @param array<string, mixed> $row
      */
-    private function buildLabel(array $row, string $unknown): string
+    private function buildLabel(array $row): string
     {
         $connection = $this->getConnection();
         $getName = static fn (string $table, string $column, int $uid): string => trim((string)$connection
@@ -237,7 +236,7 @@ final class MergeUndo
             $this->fetchLinks(MergeWriter::LINK_TABLES['first_name'], (int)$row['uid'])
         );
 
-        return PersonLabel::build($getName('surnames', 'sn_name', FamilyTree::getUid($row['birth_name'])), trim(implode(' ', $givenNames)), $row, $unknown);
+        return PersonLabel::build($getName('surnames', 'sn_name', FamilyTree::getUid($row['birth_name'])), trim(implode(' ', $givenNames)), $row);
     }
 
     /**

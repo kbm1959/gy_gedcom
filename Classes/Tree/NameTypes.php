@@ -9,7 +9,7 @@ use KBM\Genealogy\Service\NameTypeService;
 /**
  * Types of the further names of a family tree with their value in GEDCOM files
  *
- * @phpstan-type NameType array{label:string, gedcom:string, isDisabled:bool}
+ * @phpstan-type NameType array{label:string, labels?:array<string, string>, gedcom:string, isDisabled:bool}
  */
 final class NameTypes
 {
@@ -40,11 +40,11 @@ final class NameTypes
     }
 
     /**
-     * Returns the text for the type of a name in a GEDCOM file.
+     * Returns the text for the type of a name in a GEDCOM file. It does not depend on the language of the user.
      */
     public function getValue(string $type): string
     {
-        return ($this->types[$type]['gedcom'] ?? '') ?: $this->getLabel($type);
+        return ($this->types[$type]['gedcom'] ?? '') ?: ($this->types[$type]['labels']['en'] ?? $this->getLabel($type));
     }
 
     /**
@@ -57,7 +57,7 @@ final class NameTypes
         $found = null;
         foreach (in_array($value, self::ALIASES, true) ? [$value, self::ALIAS] : [$value] as $text) {
             foreach ($text === '' ? [] : $this->types as $key => $type) {
-                $names = array_map(mb_strtolower(...), [$type['gedcom'], $type['label'], (string)$key, str_replace('_', ' ', (string)$key)]);
+                $names = array_map(mb_strtolower(...), [$type['gedcom'], $type['label'], ...array_values($type['labels'] ?? []), (string)$key, str_replace('_', ' ', (string)$key)]);
                 if (in_array($text, $names, true)) {
                     if (!$type['isDisabled']) {
                         return (string)$key;

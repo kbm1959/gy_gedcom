@@ -56,11 +56,10 @@ final class MergeWriter
      * @param array<string, array<int|string, int>> $uids Result of ImportWriter::getUids()
      * @param array<string, int> $files Uids of the photos by key of the plan
      * @param string $remark Heading of the text added to comments
-     * @param string $unknown Text for unknown parts of the label of a person
      * @param \Closure(RecordDraft): string $getAddressZip Returns the zip code the address of a person of the file needs
      * @return list<Update>
      */
-    public function write(MergePlan $plan, FamilyTree $tree, array $uids, array $files, string $remark, string $unknown, \Closure $getAddressZip): array
+    public function write(MergePlan $plan, FamilyTree $tree, array $uids, array $files, string $remark, \Closure $getAddressZip): array
     {
         $this->connection = $this->connectionPool->getConnectionForTable(FamilyTreeFinder::TABLE_PREFIX . 'person');
         $this->uids = $uids;
@@ -107,7 +106,7 @@ final class MergeWriter
                 }
                 $isPerson = $table === 'person';
                 $photosOfRecord = $isPerson ? $photos[$uid] ?? [] : [];
-                $update = $this->update($table, $row, $changesOfRecord, $counters[$table][$uid] ?? [], $photosOfRecord, $tree, $remark, $unknown);
+                $update = $this->update($table, $row, $changesOfRecord, $counters[$table][$uid] ?? [], $photosOfRecord, $tree, $remark);
                 $references = $photosOfRecord === [] ? [] : $this->photoReferenceWriter->write(
                     $this->connection,
                     $uid,
@@ -193,7 +192,7 @@ final class MergeWriter
      * @param list<array{field:string, ...}> $photos
      * @return array{table:string, uid:int, label:string, newLabel:string, values:list<Value>, links:list<Link>, counters:array<string, int>}
      */
-    private function update(string $table, array $row, array $changes, array $counters, array $photos, FamilyTree $tree, string $remark, string $unknown): array
+    private function update(string $table, array $row, array $changes, array $counters, array $photos, FamilyTree $tree, string $remark): array
     {
         $uid = (int)$row['uid'];
         $values = $links = $columns = [];
@@ -219,7 +218,7 @@ final class MergeWriter
             $columns[$field] = (int)$row[$field] + $count;
         }
         $label = (string)($row['label_name'] ?? '');
-        $newLabel = $hasNewLabel ? PersonLabel::build($surname, $givenNames, [...$row, ...$columns], $unknown) : $label;
+        $newLabel = $hasNewLabel ? PersonLabel::build($surname, $givenNames, [...$row, ...$columns]) : $label;
         if ($newLabel !== $label) {
             $columns['label_name'] = $newLabel;
         }

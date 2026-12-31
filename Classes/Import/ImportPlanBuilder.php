@@ -818,7 +818,7 @@ final class ImportPlanBuilder
             $name = $name ?: ($isGeneral ? '' : (($this->getLabel)($node->tag) ?: $node->tag));
         }
         $event->fields['event_type'] = $type;
-        if ($type === EventTypes::OTHER && $name !== $this->eventTypes->getLabel($kind, $type)) {
+        if ($type === EventTypes::OTHER && $this->eventTypes->findByName($kind, $name) !== $type) {
             $event->fields['event_name'] = $this->shorten($name, self::MAX_EVENT_NAME_LENGTH);
             $event->addText('comment', $event->fields['event_name'] === $name ? '' : $name);
         }

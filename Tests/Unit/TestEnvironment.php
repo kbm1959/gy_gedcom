@@ -42,14 +42,14 @@ final class TestEnvironment
     public static function eventTypes(): EventTypes
     {
         $build = static fn (array $types): array => array_map(
-            static fn (array $type): array => ['label' => $type[0], 'gedcom' => $type[1], 'isDisabled' => $type[2] ?? false],
+            static fn (array $type): array => ['label' => $type[0], 'gedcom' => $type[1], 'isDisabled' => $type[2] ?? false, 'labels' => $type[3] ?? []],
             $types
         );
 
         return new EventTypes([
             EventTypes::PERSON => $build([
                 'old_emigration' => ['Old emigration', 'EMIG', true], 'emigration' => ['Emigration', 'EMIG'], 'move' => ['Move', 'EMIG'],
-                'military_service' => ['Militärdienst', ''], 'graduation' => ['Graduation', 'GRAD'], 'cremation' => ['Cremation', 'CREM'],
+                'military_service' => ['Wehrdienst', '', false, ['en' => 'Military Service', 'de' => 'Militärdienst']], 'graduation' => ['Graduation', 'GRAD'], 'cremation' => ['Cremation', 'CREM'],
                 'residence' => ['Residence', 'RESI'], 'profession' => ['Profession', 'OCCU'], 'education' => ['Education', 'EDUC'],
                 'hunt' => ['Hunt', '_HUNT'], 'wrong' => ['Wrong tag', 'BIRT'], 'other' => ['Other', ''],
             ]),

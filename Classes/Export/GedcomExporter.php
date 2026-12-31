@@ -507,7 +507,7 @@ final class GedcomExporter
             $node = $record->add($tag, $isText ? $text : ($isConfirmed ? 'Y' : ''));
             if ($tag === EventTypes::GENERAL_TAG) {
                 $name = $type === EventTypes::OTHER ? $this->toLine((string)$event['event_name']) : '';
-                $node->add('TYPE', $name ?: $types->getLabel($kind, $type));
+                $node->add('TYPE', $name ?: $types->getValue($kind, $type));
             } elseif ($wedding !== null) {
                 $node->add('TYPE', WeddingTypes::getValue($wedding));
                 $this->addText($node, '_TEXT', $text);

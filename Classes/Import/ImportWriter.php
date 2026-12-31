@@ -154,7 +154,6 @@ final class ImportWriter
     }
 
     /**
-     * @param string $unknown Text for unknown parts of the label of a person
      * @param array<string, int> $files Uids of the saved photos by key of the plan
      * @param array<int|string, int> $knownPeople Uids of people who already exist and to whom new records may refer
      * @param array<string, array<int|string, int>> $positions Last position of the marriages and relations these people
@@ -168,7 +167,6 @@ final class ImportWriter
         ImportPlan $plan,
         int $folder,
         int $dataFolder,
-        string $unknown,
         array $files = [],
         array $knownPeople = [],
         array $positions = [],
@@ -187,7 +185,7 @@ final class ImportWriter
             $this->writeNames($table, array_map(strval(...), array_keys($names)), $dataFolder, $plan->nameDetails[$table] ?? []);
         }
         $this->writePlaces($plan->places, $dataFolder, $useSimilarPlaces);
-        $this->writePeople($plan, $folder, $unknown, $files);
+        $this->writePeople($plan, $folder, $files);
         $this->writeRelations('marriage', $plan->marriages, $dataFolder, 'self', 'spouse', $positions['marriage'] ?? []);
         $this->writeRelations('furtherrelation', $plan->relations, $dataFolder, 'rself', 'relation', $positions['furtherrelation'] ?? []);
         $this->detailPositions = array_map(
@@ -397,7 +395,7 @@ final class ImportWriter
     /**
      * @param array<string, int> $files
      */
-    private function writePeople(ImportPlan $plan, int $folder, string $unknown, array $files): void
+    private function writePeople(ImportPlan $plan, int $folder, array $files): void
     {
         $numbers = [];
         $photos = array_filter(array_map(
@@ -423,7 +421,7 @@ final class ImportWriter
             foreach (self::LINK_TABLES as $field => $table) {
                 $row[$field] = count($this->resolve($person, $field));
             }
-            $row['label_name'] = PersonLabel::build($person->getKey('birth_name'), implode(' ', $person->references['first_name']['keys'] ?? []), $person->fields, $unknown);
+            $row['label_name'] = PersonLabel::build($person->getKey('birth_name'), implode(' ', $person->references['first_name']['keys'] ?? []), $person->fields);
             $uid = $this->uids['person'][$id] = $this->create('person', $folder, (string)$id, [...$row, ...$numbers[$id] ?? []]);
             $this->photoReferenceWriter->write($this->connection, $uid, $folder, $photos[$id] ?? [], $files);
 

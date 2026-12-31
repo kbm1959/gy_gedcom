@@ -634,6 +634,7 @@ final class ImportPlanBuilderTest extends TestCase
         yield 'no type with this tag' => ["1 BARM\n2 DATE 1901", ['other BARM 1901']];
         yield 'general event' => ["1 EVEN\n2 TYPE Arrival\n2 DATE 1901", ['other Arrival 1901']];
         yield 'general event with a known label' => ["1 EVEN Infantry\n2 TYPE militärdienst\n2 DATE 1901", ['military_service Infantry 1901']];
+        yield 'general event with a label in the language of the user' => ["1 EVEN Infantry\n2 TYPE Wehrdienst\n2 DATE 1901", ['military_service Infantry 1901']];
         yield 'general event with a known key' => ["1 FACT Infantry\n2 TYPE Military Service\n2 DATE 1901", ['military_service Infantry 1901']];
         yield 'general event without details' => ["1 EVEN White\n2 TYPE Race", [], 'EVEN: White, Race (GEDCOM: EVEN)'];
         yield 'profession without details' => ['1 OCCU Farmer', [], '', 'profession', 'Farmer'];

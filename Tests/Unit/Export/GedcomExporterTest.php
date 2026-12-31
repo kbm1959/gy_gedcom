@@ -250,7 +250,7 @@ final class GedcomExporterTest extends TestCase
         $text = $this->export($this->buildTreeWithEvents(), new ExportOptions(livingPeople: LivingPeople::Complete))->content;
 
         $this->assertLines("1 EMIG\n2 TYPE by ship\n2 DATE FROM 1880 TO 1881\n2 PLAC Wadern", $text);
-        $this->assertLines("1 EMIG Y\n2 _TYPE emigration\n1 EMIG\n2 _TYPE move\n2 DATE 1882\n1 EVEN Infantry\n2 TYPE Militärdienst\n2 _TYPE military_service\n1 OCCU\n2 _TYPE profession", $text);
+        $this->assertLines("1 EMIG Y\n2 _TYPE emigration\n1 EMIG\n2 _TYPE move\n2 DATE 1882\n1 EVEN Infantry\n2 TYPE Military Service\n2 _TYPE military_service\n1 OCCU\n2 _TYPE profession", $text);
         $this->assertLines("1 ENGA\n2 DATE 1869\n2 NOTE at home\n1 EVEN\n2 TYPE Partnership\n2 _TYPE other\n2 DATE 1868\n1 NOTE kirchlich", $text);
         self::assertSame(12, $this->export($this->buildTreeWithEvents(), new ExportOptions(livingPeople: LivingPeople::Complete))->counts['events']);
     }

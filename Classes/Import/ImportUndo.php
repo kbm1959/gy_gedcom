@@ -237,7 +237,7 @@ final class ImportUndo
                 $this->deleteConnected('sourcedetail', [$field], $owners);
             }
             $this->deletePhotos($people);
-            $this->mergeUndo->restore($records['updates'] ?? [], (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN));
+            $this->mergeUndo->restore($records['updates'] ?? []);
 
             $sharedTables = array_intersect_key($records, self::SHARED_TABLES + self::LINK_TABLES);
             // Names and places refer to sources, so these are the last ones.

@@ -52,6 +52,14 @@ final class EventTypes
         return $this->types[$kind][$type]['label'] ?? $type;
     }
 
+    /**
+     * Returns the text for a type without a tag in a GEDCOM file. It is always English.
+     */
+    public function getValue(string $kind, string $type): string
+    {
+        return $this->types[$kind][$type]['labels']['en'] ?? $this->getLabel($kind, $type);
+    }
+
     public function getTag(string $kind, string $type): string
     {
         $tag = $this->types[$kind][$type]['gedcom'] ?? '';
@@ -78,13 +86,13 @@ final class EventTypes
     }
 
     /**
-     * Returns the type with this label or key. "Military Service" also finds the key "military_service".
+     * Returns the type with this label in any language, or with this key. "Military Service" also finds the key "military_service".
      */
     public function findByName(string $kind, string $name): ?string
     {
         $name = $this->normalize($name);
         foreach ($name === '' ? [] : $this->types[$kind] ?? [] as $key => $type) {
-            if (in_array($name, [$this->normalize($type['label']), $this->normalize((string)$key)], true)) {
+            if (in_array($name, array_map($this->normalize(...), [$type['label'], ...array_values($type['labels'] ?? []), (string)$key]), true)) {
                 return (string)$key;
             }
         }

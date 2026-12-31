@@ -100,7 +100,6 @@ final class MergeService
         }
         $folder = $target['folders'][0];
         $plan = $draft->plan;
-        $unknown = (string)$GLOBALS['LANG']->sL(ImportService::LABEL_UNKNOWN);
         $photoTarget = $plan->hasNewFiles() ? $this->photoStorage->openFolder($photoFolder) : null;
         if ($plan->hasNewFiles() && $photoTarget === null) {
             throw new GedcomException('error.photoFolder', $photoFolder);
@@ -112,9 +111,9 @@ final class MergeService
             $messages = $photoTarget === null ? [] : $this->photoStorage->store($plan->additions, $file, $photoTarget['folder'], $newFiles, $plan->files);
             $files = $newFiles + $plan->files;
             $connection->beginTransaction();
-            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $unknown, $files, $plan->knownPeople, $plan->positions, $plan->knownSources, true);
+            $records = $this->importWriter->write($plan->additions, $folder, RelatedRecords::getDataFolder($folder), $files, $plan->knownPeople, $plan->positions, $plan->knownSources, true);
             $remark = $fileName . ', ' . date('d.m.Y', $GLOBALS['EXEC_TIME']) . ':';
-            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $unknown, $this->importWriter->getAddressZip(...));
+            $updates = $this->mergeWriter->write($plan, $draft->tree, $this->importWriter->getUids(), $files, $remark, $this->importWriter->getAddressZip(...));
             $records += array_filter(['sys_file' => $newFiles]);
             $uid = $this->importRepository->add(
                 $folder,
