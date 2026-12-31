@@ -18,6 +18,7 @@ use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Resource\ResourceStorage;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\Validation\ResultException;
 
 /**
  * Saves imported photos in a folder of the file list, and deletes them again
@@ -41,13 +42,13 @@ final class PhotoStorage
     }
 
     /**
-     * Returns the folder genealogy uses for photos that are uploaded on the website.
+     * Returns the folder genealogy uses for uploaded photos and media files.
      *
      * @param int $page Folder of a family tree, 0 for the general configuration
      */
     public function getDefaultFolder(int $page): string
     {
-        $folder = trim((string)(BackendUtility::getPagesTSconfig($page)['tx_genealogy.']['photoFolder'] ?? ''));
+        $folder = trim((string)(BackendUtility::getPagesTSconfig($page)['tx_genealogy.']['mediaFolder'] ?? ''));
 
         return $folder === '' ? self::DEFAULT_FOLDER : $folder;
     }
@@ -142,7 +143,7 @@ final class PhotoStorage
                 }
                 $files[$key] = $file->getUid();
                 $this->saveDescription($file, $media, $plan->isOwnFile);
-            } catch (ResourceException $exception) {
+            } catch (ResourceException | ResultException $exception) {
                 // For example, TYPO3 does not accept files whose content does not belong to their extension.
                 $this->logger->warning('Photo of a GEDCOM import not saved', ['file' => $media['path'], 'exception' => $exception]);
                 $messages[] = new Message('damagedFile', $media['line'], $media['path']);

@@ -15,6 +15,7 @@ use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\NameTypes;
+use KBM\GyGedcom\Tree\PhotoLoader;
 
 /**
  * Finds what the file knows about people who are already in the family tree
@@ -145,22 +146,45 @@ final class RecordComparer
         $numbers = array_count_values(array_column($this->tree->photos[$uid] ?? [], 'field'));
         // The same photo can be several times in the file list.
         $known = array_fill_keys(array_map(fn (int $file): string => $this->tree->files[$file]['sha1'], array_column($photosOfTree, 'file')), true);
+        // References to the media files of the person by content, and whether they have a poster
+        $references = [];
+        foreach ($photosOfTree as $photo) {
+            if ($photo['field'] === 'media') {
+                $references[$this->tree->files[$photo['file']]['sha1']] ??= $photo['uid'];
+            }
+        }
+        $owners = array_diff($references, array_column($this->tree->photos[$uid] ?? [], 'posterOf'));
+        $newMedia = [];
         foreach ($this->plan->photos[$id] ?? [] as $index => $photo) {
             $media = $this->plan->media[$photo['media']];
-            $file = $files[$photo['media']] ?? null;
-            $content = $file === null ? $photo['media'] : $this->tree->files[$file]['sha1'];
-            if (isset($known[$content])) {
+            $getContent = fn (string $key): string => isset($files[$key]) ? $this->tree->files[$files[$key]]['sha1'] : $key;
+            $content = $getContent($photo['media']);
+            $detail = '';
+            if ($photo['field'] === PhotoLoader::POSTER) {
+                // The poster may also be a photo of the person. It is only new if its media file has none.
+                $mediaFile = $photo['posterOf'] ?? '';
+                $owner = $owners[$getContent($mediaFile)] ?? 0;
+                if ($owner === 0 && !isset($newMedia[$mediaFile])) {
+                    continue;
+                }
+                $photo['owner'] = $owner;
+                $detail = basename(str_replace('\\', '/', $this->plan->media[$mediaFile]['path']));
+            } elseif (isset($known[$content])) {
                 continue;
+            } else {
+                $numbers[$photo['field']] = ($numbers[$photo['field']] ?? 0) + 1;
+                if ($numbers[$photo['field']] > PhotoMatcher::MAX_FILES[$photo['field']]) {
+                    $this->messages[] = new Message('tooManyFiles', $media['line'], $this->getPlanName((string)$id) . ': ' . $media['path']);
+                    continue;
+                }
+                $known[$content] = true;
+                if ($photo['field'] === 'media') {
+                    $newMedia[$photo['media']] = true;
+                }
             }
-            $numbers[$photo['field']] = ($numbers[$photo['field']] ?? 0) + 1;
-            if ($numbers[$photo['field']] > PhotoMatcher::MAX_FILES[$photo['field']]) {
-                $this->messages[] = new Message('tooManyFiles', $media['line'], $this->getPlanName((string)$id) . ': ' . $media['path']);
-                continue;
-            }
-            $known[$content] = true;
             $name = basename(str_replace('\\', '/', $media['path']));
             $title = (string)($photo['title'] ?? $media['title']);
-            $this->changes[$id][] = new Change('p' . $index, 'photo', ChangeKind::Addition, '', $title === '' ? $name : $title . ' (' . $name . ')', uid: $uid, photo: [...$photo, 'entry' => $media['entry']]);
+            $this->changes[$id][] = new Change('p' . $index, $photo['field'] === PhotoLoader::POSTER ? 'poster' : 'photo', ChangeKind::Addition, '', $title === '' ? $name : $title . ' (' . $name . ')', $detail, uid: $uid, photo: [...$photo, 'entry' => $media['entry']]);
         }
     }
 

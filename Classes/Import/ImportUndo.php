@@ -305,7 +305,7 @@ final class ImportUndo
     }
 
     /**
-     * Removes photos from the deleted people. The files are deleted afterwards.
+     * Removes photos and media files with their posters from the deleted people. The files are deleted afterwards.
      *
      * @param list<int> $people
      */
@@ -321,6 +321,13 @@ final class ImportUndo
             }
         }
         $this->delete('sys_file_reference', 'uid', $uids);
+        foreach (array_chunk($uids, 1000) as $chunk) {
+            $this->connectionPool->getConnectionForTable('sys_file_reference')->executeStatement(
+                'UPDATE sys_file_reference SET deleted = 1, tstamp = ? WHERE tablenames = ? AND deleted = 0 AND uid_foreign IN (?)',
+                [$GLOBALS['EXEC_TIME'], 'sys_file_reference', $chunk],
+                [ParameterType::INTEGER, ParameterType::STRING, ArrayParameterType::INTEGER]
+            );
+        }
     }
 
     /**

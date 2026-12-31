@@ -10,6 +10,7 @@ use KBM\GyGedcom\Import\PhotoReferenceWriter;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use KBM\GyGedcom\Tree\PhotoLoader;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -214,7 +215,7 @@ final class MergeWriter
         foreach ($counters as $field => $count) {
             $columns[$field] = (int)$row[$field] + $count;
         }
-        foreach (array_count_values(array_column($photos, 'field')) as $field => $count) {
+        foreach (array_diff_key(array_count_values(array_column($photos, 'field')), [PhotoLoader::POSTER => 0]) as $field => $count) {
             $columns[$field] = (int)$row[$field] + $count;
         }
         $label = (string)($row['label_name'] ?? '');

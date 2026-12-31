@@ -772,14 +772,14 @@ final class GedcomExporterTest extends TestCase
 
     public function testPhotos(): void
     {
-        $photo = static fn (int $file, array $values = []): array => [...['file' => $file, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''], ...$values];
+        $photo = static fn (int $file, array $values = []): array => [...['uid' => $file, 'file' => $file, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''], ...$values];
         $file = static fn (string $name, array $values = []): array => [...['name' => $name, 'extension' => strtolower(pathinfo($name, PATHINFO_EXTENSION)), 'size' => 10, 'isAvailable' => true, 'title' => '', 'description' => '', 'alternative' => '', 'date' => ''], ...$values];
         $whole = '{"default":{"cropArea":{"x":0,"y":0,"width":1,"height":1},"selectedRatio":"NaN","focusArea":null}}';
         $part = '{"default":{"cropArea":{"x":0.1,"y":0,"width":0.5,"height":1}}}';
         $tree = new FamilyTree(
             [1 => $this->person(1, ['death_year' => 1900]), 2 => $this->person(2, ['birth_year' => 2000]), 3 => $this->person(3, ['death_year' => 1901])],
             photos: [
-                1 => [$photo(10, ['crop' => $whole]), $photo(11, ['title' => 'Own', 'description' => '', 'crop' => $part]), $photo(12), $photo(13), $photo(14, ['field' => 'media'])],
+                1 => [$photo(10, ['crop' => $whole]), $photo(11, ['title' => 'Own', 'description' => '', 'crop' => $part]), $photo(12), $photo(13), $photo(14, ['field' => 'media']), $photo(10, ['uid' => 20, 'field' => 'poster', 'posterOf' => 14]), $photo(12, ['uid' => 21, 'field' => 'media']), $photo(10, ['uid' => 22, 'field' => 'poster', 'posterOf' => 21])],
                 2 => [$photo(12)],
                 3 => [$photo(10)],
                 9 => [$photo(15)],
@@ -793,14 +793,14 @@ final class GedcomExporterTest extends TestCase
 
         self::assertSame(['media/Anna.jpg' => 10, 'media/anna-2.JPG' => 11, 'media/a.pdf' => 14], $result->files);
         self::assertSame(30, $result->fileSize);
-        self::assertSame(['protectedFiles' => 1, 'missingFiles' => 1], array_intersect_key(array_map(static fn (array $remark): int => $remark['count'], $result->remarks), ['protectedFiles' => 1, 'missingFiles' => 1, 'files' => 1]));
-        $this->assertLines("1 OBJE @O10@\n1 OBJE @O11@\n2 _TITLE Own\n2 _CAPTION\n2 _CROP " . $part . "\n1 OBJE @O14@\n2 _USE media\n0 @I2@", $result->content);
+        self::assertSame(['protectedFiles' => 2, 'missingFiles' => 1], array_intersect_key(array_map(static fn (array $remark): int => $remark['count'], $result->remarks), ['protectedFiles' => 1, 'missingFiles' => 1, 'files' => 1]));
+        $this->assertLines("1 OBJE @O10@\n1 OBJE @O11@\n2 _TITLE Own\n2 _CAPTION\n2 _CROP " . $part . "\n1 OBJE @O14@\n2 _USE media\n1 OBJE @O10@\n2 _USE poster\n0 @I2@", $result->content);
         $this->assertLines("0 @O10@ OBJE\n1 FILE media/Anna.jpg\n2 FORM jpg\n3 TYPE photo\n2 TITL Anna\n1 NOTE Hof\n2 CONT Trier\n1 _ALT Hof\n1 _TAKEN ABT 1895\n0 @O11@", $result->content);
         $this->assertLines("1 NOTE Kirche\n1 _TAKEN 24 DEC 1899\n", $result->content);
 
         $result = $this->export($tree, new ExportOptions());
         self::assertStringNotContainsString('OBJE', $result->content);
-        self::assertSame(6, $result->remarks['files']['count']);
+        self::assertSame(9, $result->remarks['files']['count']);
     }
 
     public function testMaximumAge(): void

@@ -46,9 +46,10 @@ final class ImportPlan
      */
     public array $media = [];
     /**
-     * Files of the people in their order. A text is null if the file has the same text for everybody.
+     * Files of the people in their order. A text is null if the file has the same text for everybody. A poster follows its
+     * media file, "posterOf" is the key of this file.
      *
-     * @var array<int|string, list<array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string}>>
+     * @var array<int|string, list<array{media:string, posterOf?:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string}>>
      */
     public array $photos = [];
 }

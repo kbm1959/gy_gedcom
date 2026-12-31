@@ -82,7 +82,8 @@ How the data is written:
 - The files are not changed. They may contain hidden data, for example the place where a photo was taken.
 - Files that also belong to somebody whose data is not completely in the file (living or hidden people) are left out.
 - Users only get files they can read in the file list of TYPO3.
-- Below the link from a person to a file, `_USE` stands for the fields "media" and "poster", `_CROP` for a part of the photo,
+- Below the link from a person to a file, `_USE` contains `media` for a media file and `poster` for the poster of the media file
+  before it, `_CROP` stands for a part of the photo,
   `_TITLE`, `_CAPTION` and `_ALT` for texts that are only valid for this person.
 
 Not exported: hidden records, sources, places and names that nobody uses.
@@ -144,11 +145,12 @@ Select a ZIP file that contains exactly one GEDCOM file and the photos, for exam
 programs work, too: photos are found by their path or, if it belongs to another computer, by their name.
 
 - "Folder for the photos" can be any folder of the file list, for example `1:/genealogy/images/`. Missing folders are created.
-  The default is `tx_genealogy.photoFolder` in the page TSconfig, the same setting as for photos uploaded on the website.
+  The default is `tx_genealogy.mediaFolder` in the page TSconfig, the same setting as for photos and media files uploaded in the backend or on the website.
 - Existing files are never replaced. A photo of several people is saved only once.
 - Title, description, alternative text, date and order are kept.
 - Photos at events belong to the person, photos of a wedding to both partners. Photos of sources are not imported.
-- Only the file types TYPO3 allows for images and media are imported, at most 25 photos and one other file for each person.
+- Only the file types TYPO3 allows for images and media are imported, at most 25 photos and 10 other files for each person.
+- Media files keep their posters, see `_USE` above. A poster without its media file becomes a photo.
 - The ZIP file may be as large as PHP allows (`upload_max_filesize` and `post_max_size`).
 - Users who are no administrators also need the right to edit `sys_file_reference` and `sys_file_metadata`, and a file mount with
   the rights to write files and folders.

@@ -29,7 +29,7 @@ final class Change
      * @param string $table "person", "marriage", "event", "furthername", "sourcedetail" or "source"
      * @param int $uid Record of the family tree that is changed. For a new event, further name or new source details, table and uid are the record they belong to
      * @param RecordDraft|null $draft Record of the file the value comes from
-     * @param array{media:string, field:string, title:string|null, description:string|null, alternative:string|null, crop:string, entry:string}|null $photo Photo of the import plan with its path in the uploaded file
+     * @param array{media:string, posterOf?:string, owner?:int, field:string, title:string|null, description:string|null, alternative:string|null, crop:string, entry:string}|null $photo Photo of the import plan with its path in the uploaded file
      * @param int $source Uid of the source of new source details, 0 if the family tree does not have it at this record
      * @param list<string> $items Keys of the draft that are added to the field, if it can contain several records
      */

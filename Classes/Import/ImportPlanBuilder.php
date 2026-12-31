@@ -17,6 +17,7 @@ use KBM\GyGedcom\Gedcom\GedcomNode;
 use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\NameTypes;
+use KBM\GyGedcom\Tree\PhotoLoader;
 
 /**
  * Converts a GEDCOM file to the records of the extension genealogy
@@ -1561,11 +1562,13 @@ final class ImportPlanBuilder
      */
     private function addPhotos(array $people, GedcomNode $record): void
     {
+        // The last media file, which the next poster belongs to
+        $lastMedia = '';
         foreach ($people === [] ? [] : $this->findMedia($record) as $link) {
             $useTag = $link->getValue('_USE');
             $crop = $link->getValue('_CROP');
             $photo = [
-                'field' => ['media' => 'media', 'poster' => 'media_poster'][$useTag] ?? 'image',
+                'field' => $useTag === 'media' ? 'media' : 'image',
                 'title' => null,
                 'description' => null,
                 'alternative' => null,
@@ -1578,10 +1581,17 @@ final class ImportPlanBuilder
                 $photo['title'] = $photo['title'] === null ? null : mb_strcut($photo['title'], 0, self::MAX_NAME_LENGTH, 'UTF-8');
             }
             foreach ($this->addMedia($link) as $key) {
+                $file = ['media' => $key] + $photo;
+                if ($useTag === 'poster' && $lastMedia !== '') {
+                    $file = ['media' => $key, 'posterOf' => $lastMedia, 'field' => PhotoLoader::POSTER] + $photo;
+                    $lastMedia = '';
+                } elseif ($useTag === 'media') {
+                    $lastMedia = $key;
+                }
+                $getKey = static fn (array $other): string => $other['media'] . '|' . $other['field'] . '|' . ($other['posterOf'] ?? '');
                 foreach ($people as $person) {
-                    $keys = array_map(static fn (array $other): string => $other['media'] . '|' . $other['field'], $this->plan->photos[$person] ?? []);
-                    if (!in_array($key . '|' . $photo['field'], $keys, true)) {
-                        $this->plan->photos[$person][] = ['media' => $key] + $photo;
+                    if (!in_array($getKey($file), array_map($getKey, $this->plan->photos[$person] ?? []), true)) {
+                        $this->plan->photos[$person][] = $file;
                     }
                 }
             }

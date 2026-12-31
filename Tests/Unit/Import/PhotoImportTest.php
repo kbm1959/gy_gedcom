@@ -139,6 +139,45 @@ final class PhotoImportTest extends TestCase
         );
     }
 
+    public function testPosters(): void
+    {
+        $plan = $this->plan(<<<'GED'
+            0 @I1@ INDI
+            1 OBJE @O1@
+            1 OBJE @O2@
+            2 _USE media
+            1 OBJE @O1@
+            2 _USE poster
+            1 OBJE @O3@
+            2 _USE media
+            1 OBJE @O4@
+            2 _USE media
+            1 OBJE @O5@
+            2 _USE poster
+            1 OBJE @O1@
+            2 _USE poster
+            0 @O1@ OBJE
+            1 FILE a.jpg
+            0 @O2@ OBJE
+            1 FILE b.pdf
+            0 @O3@ OBJE
+            1 FILE c.pdf
+            0 @O4@ OBJE
+            1 FILE lost.pdf
+            0 @O5@ OBJE
+            1 FILE e.jpg
+            GED);
+        $describe = static fn (): array => array_map(static fn (array $photo): string => $photo['media'] . ' ' . $photo['field'] . ' ' . ($photo['posterOf'] ?? ''), $plan->photos['I1']);
+
+        self::assertSame(['@O1@0 image ', '@O2@0 media ', '@O1@0 poster @O2@0', '@O3@0 media ', '@O4@0 media ', '@O5@0 poster @O4@0'], $describe());
+
+        $file = ImportFile::open($this->createZip(['t.ged' => '', 'a.jpg' => 'x', 'b.pdf' => 'x', 'c.pdf' => 'x', 'e.jpg' => 'x']));
+        (new PhotoMatcher())->match($plan, $file, ['jpg'], ['jpg', 'pdf']);
+
+        // Without its media file, a poster becomes a photo.
+        self::assertSame(['@O1@0 image ', '@O2@0 media ', '@O1@0 poster @O2@0', '@O3@0 media ', '@O5@0 image '], $describe());
+    }
+
     public function testFileWithoutPhotos(): void
     {
         $plan = $this->plan("0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg");

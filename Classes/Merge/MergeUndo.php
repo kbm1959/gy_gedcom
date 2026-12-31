@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Merge;
 
 use KBM\Genealogy\Domain\SourceDetails;
+use KBM\Genealogy\Service\MediaListService;
 use KBM\GyGedcom\Import\PersonLabel;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use KBM\GyGedcom\Tree\PhotoLoader;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -100,6 +102,10 @@ final class MergeUndo
             }
             // Merges of older versions have no photos.
             foreach (array_count_values($this->deletePhotos($update['photos'] ?? [])) as $field => $count) {
+                if (!isset($row[$field])) {
+                    // Poster, which is no field of the person
+                    continue;
+                }
                 $columns[$field] = max(0, (int)$row[$field] - $count);
             }
             if ($update['newLabel'] !== $update['label']) {
@@ -128,9 +134,19 @@ final class MergeUndo
     private function deletePhotos(array $photos): array
     {
         $fields = [];
+        $connection = $this->getConnection();
+        $deleted = ['deleted' => 1, 'tstamp' => $GLOBALS['EXEC_TIME']];
         foreach ($photos as $uid => $field) {
-            if ($this->getConnection()->update('sys_file_reference', ['deleted' => 1, 'tstamp' => $GLOBALS['EXEC_TIME']], ['uid' => $uid, 'deleted' => 0]) === 1) {
+            if ($field === PhotoLoader::POSTER) {
+                $media = $connection->select(['uid_foreign'], 'sys_file_reference', ['uid' => $uid, 'deleted' => 0])->fetchOne();
+                if ($media !== false) {
+                    $connection->update('sys_file_reference', [MediaListService::POSTER_FIELD => 0], ['uid' => (int)$media]);
+                }
+            }
+            if ($connection->update('sys_file_reference', $deleted, ['uid' => $uid, 'deleted' => 0]) === 1) {
                 $fields[] = $field;
+                // Somebody may have added a poster after the merge.
+                $connection->update('sys_file_reference', $deleted, ['tablenames' => 'sys_file_reference', 'uid_foreign' => $uid, 'deleted' => 0]);
             }
         }
 

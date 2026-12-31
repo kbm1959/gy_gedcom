@@ -722,7 +722,12 @@ final class GedcomExporter
             $this->addRemark('files', $this->getLabel($uid), count($photos));
             return;
         }
+        $media = [];
         foreach ($photos as $photo) {
+            // A poster belongs to the media file before it.
+            if (isset($photo['posterOf']) && !isset($media[$photo['posterOf']])) {
+                continue;
+            }
             $file = $this->tree->files[$photo['file']];
             $example = $this->getLabel($uid) . ': ' . ($file['name'] ?: '?');
             if (isset($this->protectedFiles[$photo['file']])) {
@@ -736,7 +741,8 @@ final class GedcomExporter
             $this->photoRecords[$photo['file']] ??= $this->buildPhoto($photo['file']);
             $link = $record->add('OBJE', '', 'O' . $photo['file']);
             if ($photo['field'] !== 'image') {
-                $link->add('_USE', $photo['field'] === 'media' ? 'media' : 'poster');
+                $link->add('_USE', $photo['field']);
+                $media[$photo['uid']] = true;
             }
             foreach (['title' => '_TITLE', 'description' => '_CAPTION', 'alternative' => '_ALT'] as $key => $tag) {
                 if ($photo[$key] !== null && trim($photo[$key]) !== $file[$key]) {

@@ -469,7 +469,7 @@
 				<source>Folder for the photos</source>
 			</trans-unit>
 			<trans-unit id="import.photoFolder.description" resname="import.photoFolder.description">
-				<source>Number of the file storage and path, for example 1:/genealogy/images/. The folder is created if it does not exist. Existing files are not replaced. The default is the setting "photoFolder" of genealogy.</source>
+				<source>Number of the file storage and path, for example 1:/genealogy/images/. The folder is created if it does not exist. Existing files are not replaced. The default is the setting "mediaFolder" of genealogy.</source>
 			</trans-unit>
 			<trans-unit id="show.photoFolder" resname="show.photoFolder">
 				<source>Folder of the photos: %s</source>
@@ -995,6 +995,9 @@
 			</trans-unit>
 			<trans-unit id="merge.field.photo" resname="merge.field.photo">
 				<source>Photo or file</source>
+			</trans-unit>
+			<trans-unit id="merge.field.poster" resname="merge.field.poster">
+				<source>Poster of a file</source>
 			</trans-unit>
 			<trans-unit id="merge.showPhoto" resname="merge.showPhoto">
 				<source>Show</source>

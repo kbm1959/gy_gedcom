@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KBM\GyGedcom\Import;
 
 use KBM\Genealogy\Domain\SourceDetails;
+use KBM\Genealogy\Service\MediaListService;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
+use KBM\GyGedcom\Tree\PhotoLoader;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -121,14 +123,20 @@ final class ImportWriter
             }
         }
 
+        $photoFields = [];
         foreach ($plan->photos as $photos) {
-            $fields['person'] += array_fill_keys(array_column($photos, 'field'), true);
+            $photoFields += array_fill_keys(array_column($photos, 'field'), true);
         }
+        $hasPosters = isset($photoFields[PhotoLoader::POSTER]);
+        $fields['person'] += array_diff_key($photoFields, [PhotoLoader::POSTER => true]);
 
         $missing = $plan->photos === [] ? [] : array_values(array_filter(
             ['sys_file_reference', 'sys_file_metadata'],
             static fn (string $table): bool => !$user->check('tables_modify', $table)
         ));
+        if ($hasPosters && !$user->check('non_exclude_fields', 'sys_file_reference:' . MediaListService::POSTER_FIELD)) {
+            $missing[] = 'sys_file_reference:' . MediaListService::POSTER_FIELD;
+        }
         foreach ($fields as $table => $fieldsOfTable) {
             $table = self::PREFIX . $table;
             if (!$user->check('tables_modify', $table)) {
@@ -397,7 +405,7 @@ final class ImportWriter
             $plan->photos
         ));
         foreach ($photos as $id => $photosOfPerson) {
-            $numbers[$id] = array_count_values(array_column($photosOfPerson, 'field'));
+            $numbers[$id] = array_diff_key(array_count_values(array_column($photosOfPerson, 'field')), [PhotoLoader::POSTER => 0]);
         }
         // Both people have the marriage or relation in their list.
         foreach (['partners' => [$plan->marriages, 'self', 'spouse'], 'relation' => [$plan->relations, 'rself', 'relation']] as $field => [$drafts, $self, $other]) {

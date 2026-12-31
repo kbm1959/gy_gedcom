@@ -9,6 +9,7 @@ use KBM\GyGedcom\Import\ImportPlan;
 use KBM\GyGedcom\Import\RecordDraft;
 use KBM\GyGedcom\Tree\EventTypes;
 use KBM\GyGedcom\Tree\FamilyTree;
+use KBM\GyGedcom\Tree\PhotoLoader;
 
 /**
  * Selects what will be saved: the new people with their families and the values the user wants to have
@@ -77,9 +78,14 @@ final class MergePlanner
         $this->addFurtherNames($additions, $tree, $newNames);
         $this->addSourceDetails($additions, $tree, $newSourceDetails);
         $this->addUsedRecords($plan, $additions, $updates);
-        foreach ($additions->photos as $photos) {
+        foreach ($additions->photos as $id => $photos) {
+            // A poster makes no sense if its media file is not taken.
+            $mediaFiles = array_column(array_filter($photos, static fn (array $photo): bool => $photo['field'] === 'media'), 'media');
+            $additions->photos[$id] = $photos = array_values(array_filter($photos, static fn (array $photo): bool => $photo['field'] !== PhotoLoader::POSTER
+                || ($photo['owner'] ?? 0) > 0 || in_array($photo['posterOf'] ?? '', $mediaFiles, true)));
             $additions->media += array_intersect_key($plan->media, array_fill_keys(array_column($photos, 'media'), true));
         }
+        $additions->photos = array_filter($additions->photos);
 
         return new MergePlan($additions, $known, $this->findPositions($tree, $known), $updates, $this->findLoop($tree, $known, $additions, $updates), array_intersect_key($files, $additions->media), $comparison->knownSources);
     }
