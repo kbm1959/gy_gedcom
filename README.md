@@ -268,6 +268,10 @@ with other people. Photos of the import are
 deleted, too. Names, places, sources and photos used by other people stay. The folders are deleted if they were created by the
 import and are empty.
 
+## Languages
+
+The module is available in English and German and follows the language of the backend user. GEDCOM files do not depend on it: the export writes English names of types, and the import recognizes English and German ones. Data without a field is added to comments in the language of the user who imports the file. If somebody merges a file later in the other language, this data is recognized and not added twice.
+
 ## Installation
 
 Install the package with Composer, then create the table `tx_gygedcom_import`:
@@ -289,3 +293,5 @@ Install the package with Composer, then create the table `tx_gygedcom_import`:
 ## Tests
 
 The unit tests in `Tests/Unit` need PHPUnit 11 and an autoloader for the namespace `KBM\GyGedcom`, but no TYPO3 instance.
+
+The script `Tests/checkLanguageFiles.php` of `genealogy` finds missing and outdated translations, also of this extension.
