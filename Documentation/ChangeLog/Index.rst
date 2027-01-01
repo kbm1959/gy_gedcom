@@ -8,6 +8,11 @@ There are no releases yet. The version of the extension is 0.8.0, and all change
 in the `list of commits on GitHub
 <https://github.com/kbm1959/gy_gedcom/commits/main>`__. The most important ones:
 
+January 2027
+============
+
+*  Security: the undo of an import needs the right to edit all tables of people
+
 December 2026
 =============
 

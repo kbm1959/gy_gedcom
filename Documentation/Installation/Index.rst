@@ -61,6 +61,13 @@ Administrators can always use the module. Other users need the following permiss
 *  For photos: the right to edit ``sys_file_reference`` and ``sys_file_metadata``,
    and a file mount with the rights to write files and folders
 
+**Undo of an own import**
+
+*  The right to edit the content of the folder and of its data folder
+*  The right to edit all tables of ``genealogy`` with data of people (people, marriages,
+   further relations, events, further names, source details), the tables with new names,
+   places and sources of the import, and ``sys_file_reference``
+
 Only administrators can create a new family tree with an import, and only they can
 merge a file.
 

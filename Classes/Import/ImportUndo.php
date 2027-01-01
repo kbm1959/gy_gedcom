@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Import;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
+use KBM\Genealogy\Editing\RelatedRecords;
 use KBM\GyGedcom\Merge\MergeUndo;
 use KBM\GyGedcom\Tree\FamilyTree;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
@@ -28,6 +29,8 @@ final class ImportUndo
 {
     private const PREFIX = FamilyTreeFinder::TABLE_PREFIX;
     private const MAX_EXAMPLES = 20;
+    /** The undo can delete records of these tables, even if the import has none: they may have been added to the people later */
+    private const PERSON_TABLES = ['person', 'marriage', 'furtherrelation', 'event', 'furthername', 'sourcedetail'];
 
     /** Tables whose records may also be used by people who were not imported, with the fields that refer to them */
     private const SHARED_TABLES = [
@@ -76,10 +79,23 @@ final class ImportUndo
             return $user->workspace === 0;
         }
 
-        return $user->workspace === 0
-            && $import['be_user'] === (int)$user->user['uid']
-            && $user->check('tables_modify', self::PREFIX . 'person')
-            && BackendUtility::readPageAccess($import['pid'], $user->getPagePermsClause(Permission::CONTENT_EDIT)) !== false;
+        if ($user->workspace !== 0 || $import['be_user'] !== (int)$user->user['uid']) {
+            return false;
+        }
+        $sharedTables = array_keys(array_intersect_key(self::SHARED_TABLES + self::LINK_TABLES, array_filter($import['records'])));
+        $tables = ['sys_file_reference', ...array_map(static fn (string $table): string => self::PREFIX . $table, [...self::PERSON_TABLES, ...$sharedTables])];
+        foreach ($tables as $table) {
+            if (!$user->check('tables_modify', $table)) {
+                return false;
+            }
+        }
+        foreach (array_unique([$import['pid'], RelatedRecords::getDataFolder($import['pid'])]) as $folder) {
+            if (BackendUtility::readPageAccess($folder, $user->getPagePermsClause(Permission::CONTENT_EDIT)) === false) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
