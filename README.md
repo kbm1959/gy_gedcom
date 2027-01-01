@@ -18,19 +18,13 @@ Backend module for TYPO3 to exchange the family trees of the extension [genealog
 
 ## Installation
 
-### From github reposirory
-
 ```bash
-composer config repositories.genealogy vcs https://github.com/kbm1959/genealogy
-composer config repositories.gy-gedcom vcs https://github.com/kbm1959/gy_gedcom
-composer require kbm/genealogy:dev-main kbm/gy-gedcom:dev-main
+composer require kbm/gy-gedcom
 vendor/bin/typo3 extension:setup
 vendor/bin/typo3 cache:flush
 ```
 
-### From TER
-
-(coming soon)
+Composer also installs the extension `genealogy`.
 
 ## Documentation
 

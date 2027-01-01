@@ -48,3 +48,18 @@ Run this command in the folder of the extension. The result is in the folder
 
    docker run --rm --pull always -v $(pwd):/project -it \
        ghcr.io/typo3-documentation/render-guides:latest --config=Documentation
+
+.. _release:
+
+Release a new version
+=====================
+
+Change the version number in these files, and add the changes to the :ref:`change log
+<changelog>`:
+
+*  :file:`composer.json`: ``extra.typo3/cms.version``
+*  :file:`ext_emconf.php`
+*  :file:`Documentation/guides.xml`
+*  :file:`Classes/Export/GedcomExporter.php`: version of the program in the exported files
+
+The Git tag is exactly the version number, for example ``1.0.0``.

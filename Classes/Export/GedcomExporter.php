@@ -45,7 +45,7 @@ final class GedcomExporter
     public const PROGRAM = 'GY_GEDCOM';
     /** Reference number of a person: key of the family tree and uid. Most programs keep it, so the person can be recognized later. */
     public const REFERENCE_PATTERN = '/^GY([0-9a-f]{8})-(\d{1,10})$/';
-    private const PROGRAM_VERSION = '0.8.0';
+    private const PROGRAM_VERSION = '1.0.0';
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
     private const PHOTO_FOLDER = 'media/';

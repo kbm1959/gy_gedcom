@@ -10,6 +10,7 @@ Requirements
 ============
 
 *  TYPO3 v13.4 or v14.3
+*  MySQL or MariaDB, other databases are not tested
 *  The extension ``genealogy``, see its `documentation
    <https://github.com/kbm1959/genealogy/blob/main/Documentation/Index.rst>`__
 *  The PHP extensions ``iconv``, ``intl`` and ``mbstring``, and ``zip`` to export and
@@ -20,14 +21,14 @@ Requirements
 Install the extension
 =====================
 
-#. Add both repositories to the file :file:`composer.json` of your project, and
-   require the package:
+#. Install the package with Composer. This also installs ``genealogy``:
 
    .. code-block:: bash
 
-      composer config repositories.genealogy vcs https://github.com/kbm1959/genealogy
-      composer config repositories.gy-gedcom vcs https://github.com/kbm1959/gy_gedcom
-      composer require kbm/genealogy:dev-main kbm/gy-gedcom:dev-main
+      composer require kbm/gy-gedcom
+
+   Without Composer, install ``gy_gedcom`` in the module :guilabel:`Extensions`.
+   Install ``genealogy`` first.
 
 #. Create the tables:
 

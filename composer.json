@@ -1,16 +1,34 @@
 {
     "name": "kbm/gy-gedcom",
     "type": "typo3-cms-extension",
-    "description": "Backend module to import and export GEDCOM files for the extension genealogy",
+    "description": "GEDCOM for Genealogical Table - Import, export and merge GEDCOM files for the family trees of the extension genealogy",
+    "keywords": [
+        "typo3",
+        "genealogy",
+        "gedcom",
+        "family tree"
+    ],
+    "homepage": "https://github.com/kbm1959/gy_gedcom",
+    "authors": [
+        {
+            "name": "Karl Molter",
+            "role": "Developer"
+        }
+    ],
     "license": "GPL-2.0-or-later",
+    "support": {
+        "issues": "https://github.com/kbm1959/gy_gedcom/issues",
+        "source": "https://github.com/kbm1959/gy_gedcom"
+    },
     "require": {
         "php": "^8.2",
         "ext-iconv": "*",
         "ext-intl": "*",
         "ext-mbstring": "*",
-        "kbm/genealogy": "*",
+        "kbm/genealogy": "^1.0",
         "typo3/cms-backend": "^13.4 || ^14.3",
-        "typo3/cms-core": "^13.4 || ^14.3"
+        "typo3/cms-core": "^13.4 || ^14.3",
+        "typo3/cms-extbase": "^13.4 || ^14.3"
     },
     "suggest": {
         "ext-zip": "Needed to export and import photos"
@@ -26,8 +44,15 @@
         }
     },
     "extra": {
+        "branch-alias": {
+            "dev-main": "1.x-dev"
+        },
         "typo3/cms": {
-            "extension-key": "gy_gedcom"
+            "extension-key": "gy_gedcom",
+            "version": "1.0.0",
+            "Package": {
+                "providesPackages": {}
+            }
         }
     }
 }
