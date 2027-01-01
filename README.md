@@ -1,6 +1,6 @@
 # GEDCOM for Genealogical Table (gy_gedcom)
 
-Backend module for TYPO3 to exchange the family trees of the extension [genealogy](https://github.com/kbm1959/genealogy) with other genealogy programs.
+Backend module for TYPO3 to exchange the family trees of the extension [genealogy](https://github.com/kbm1959/genealogy) with other genealogy programs or to import GEDCOM files from other programs as a family tree of the genealogy extension.
 
 - Export as GEDCOM 5.5.1 or 5.5.5, also with photos as ZIP file
 - Import of GEDCOM 5.5, 5.5.1 and 5.5.5, with a check before anything is saved
@@ -18,13 +18,19 @@ Backend module for TYPO3 to exchange the family trees of the extension [genealog
 
 ## Installation
 
-```
+### From github reposirory
+
+```bash
 composer config repositories.genealogy vcs https://github.com/kbm1959/genealogy
 composer config repositories.gy-gedcom vcs https://github.com/kbm1959/gy_gedcom
 composer require kbm/genealogy:dev-main kbm/gy-gedcom:dev-main
 vendor/bin/typo3 extension:setup
 vendor/bin/typo3 cache:flush
 ```
+
+### From TER
+
+(coming soon)
 
 ## Documentation
 
