@@ -28,6 +28,10 @@ Composer also installs the extension `genealogy`.
 
 ## Documentation
 
+The manual on docs.typo3.org: https://docs.typo3.org/p/kbm/gy-gedcom/main/en-us/
+
+The same pages in this repository:
+
 - [Introduction](Documentation/Introduction/Index.rst)
 - [Installation and permissions](Documentation/Installation/Index.rst)
 - [Export](Documentation/Export/Index.rst)
