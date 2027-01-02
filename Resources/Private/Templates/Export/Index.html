@@ -3,6 +3,7 @@
 
 <f:section name="Content">
 	<f:variable name="labels" value="LLL:EXT:gy_gedcom/Resources/Private/Language/locallang.xlf:" />
+	<f:be.pageRenderer includeJavaScriptModules="{0: '@kbm/genealogy/maintenance.js'}" />
 	<f:render partial="Tabs" arguments="{active: 'export', id: id}" />
 	<h1><f:translate key="{labels}export.title" arguments="{0: tree}" /></h1>
 
@@ -47,6 +48,15 @@
 			</div>
 			<div class="form-text" id="gy-photos-hint"><f:translate key="{labels}export.withPhotos.description" /></div>
 		</div>
+		<f:if condition="{result.orphans}">
+			<fieldset class="form-group">
+				<legend class="fs-4 mb-1"><f:translate key="{labels}export.orphans" /></legend>
+				<div class="form-text mb-2"><f:translate key="{labels}export.orphans.description" /></div>
+				<f:for each="{result.orphans}" as="group">
+					<f:render section="orphans" arguments="{group: group, labels: labels}" />
+				</f:for>
+			</fieldset>
+		</f:if>
 		<button class="btn btn-default"><f:translate key="{labels}export.update" /></button>
 		<button class="btn btn-primary" formaction="{f:be.uri(route: 'gy_gedcom.download')}"><f:translate key="{labels}export.download" /></button>
 	</form>
@@ -72,5 +82,33 @@
 		</f:for>
 		<li><f:translate key="{labels}export.comments" /></li>
 	</ul>
+</f:section>
+
+<f:section name="orphans">
+	<input type="hidden" name="orphans[{group.table}]" value="{group.uids}">
+	<details class="mb-2"{f:if(condition: '{group.exported} < {group.count}', then: ' open')}>
+		<summary class="fs-5"><f:translate key="{labels}table.{group.table}" /> (<f:translate key="{labels}export.orphans.count" arguments="{0: group.exported, 1: group.count}" />)</summary>
+		<div class="table-fit mt-2">
+			<table class="table table-striped table-hover">
+				<thead>
+					<tr>
+						<th class="col-min"><div class="form-check"><input class="form-check-input" type="checkbox" id="gy-orphans-{group.table}" data-genealogy-select-all{f:if(condition: '{group.exported} == {group.count}', then: ' checked')}><label class="form-check-label" for="gy-orphans-{group.table}"><f:translate key="{labels}export.orphans.export" /></label></div></th>
+						<th><f:translate key="{labels}export.orphans.record" /></th>
+						<th><f:translate key="{labels}export.orphans.info.{f:if(condition: '{group.table} == \'person\'', then: 'person', else: 'name')}" /></th>
+					</tr>
+				</thead>
+				<tbody>
+					<f:for each="{group.items}" as="item">
+						<tr>
+							<td><div class="form-check"><input class="form-check-input" type="checkbox" id="gy-orphan-{group.table}-{item.uid}" name="exported[{group.table}][]" value="{item.uid}"{f:if(condition: item.isSkipped, else: ' checked')}></div></td>
+							<td class="col-word-break"><label class="mb-0" for="gy-orphan-{group.table}-{item.uid}">{item.title} [{item.uid}]</label></td>
+							<td class="col-word-break">{item.info}</td>
+						</tr>
+					</f:for>
+				</tbody>
+			</table>
+		</div>
+		<f:if condition="{group.more}"><p class="text-body-secondary"><f:translate key="{labels}export.orphans.more" arguments="{0: group.more}" /></p></f:if>
+	</details>
 </f:section>
 </html>

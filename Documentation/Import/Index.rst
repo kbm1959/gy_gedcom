@@ -179,6 +179,7 @@ Export and new import
 
 Small differences after an export and a new import: a precision without a date gets
 lost, titles of nobility come after the other titles, and spaces at the end of a line
-are removed. If two names have the same text, they become one. If another program
-changes a place, a date or a name, the changed standard line counts, not the additional
-fields of this extension.
+are removed. If two names have the same text, they become one. In a marriage, the man
+becomes the first partner. Files whose names differ only in upper and lower case get a
+number. If another program changes a place, a date or a name, the changed standard line
+counts, not the additional fields of this extension.

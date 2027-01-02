@@ -10,6 +10,7 @@ use KBM\GyGedcom\Export\FamilyBuilder;
 use KBM\GyGedcom\Export\GedcomExporter;
 use KBM\GyGedcom\Export\LivingPeople;
 use KBM\GyGedcom\Export\LivingPeopleFinder;
+use KBM\GyGedcom\Export\OrphanFinder;
 use KBM\GyGedcom\Gedcom\DateFormatter;
 use KBM\GyGedcom\Gedcom\DateParser;
 use KBM\GyGedcom\Gedcom\GedcomVersion;
@@ -849,9 +850,101 @@ final class GedcomExporterTest extends TestCase
         self::assertSame(90, ExportOptions::fromForm([], 90)->livingAge);
     }
 
+    public function testOrphansAreExportedByDefault(): void
+    {
+        $tree = $this->buildTreeWithOrphans();
+        $result = $this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete));
+
+        self::assertSame(['person', 'denomination', 'titles'], array_column($result->orphans, 'table'));
+        self::assertSame([4, 11, 12], array_column($result->orphans[0]['items'], 'uid'));
+        self::assertSame(['', 'Person 12', 'Person 11'], array_column($result->orphans[0]['items'], 'info'));
+        self::assertSame(['Dr. med. / Doktor'], array_column($result->orphans[2]['items'], 'title'));
+        self::assertSame(6, $result->counts['people']);
+        self::assertSame(3, $result->counts['unusedNames']);
+
+        $plan = TestEnvironment::plan(TestEnvironment::parse($result->content));
+        self::assertSame(['katholisch', 'lutherisch', 'mennonitisch'], array_keys($plan->names['denomination']));
+        self::assertTrue($plan->names['titles']['Dr. med.']);
+        self::assertSame(['isNobility' => true, 'long' => 'Doktor', 'short' => 'Dr. med.', 'comment' => 'Arzt'], $plan->nameDetails['titles']['Dr. med.']);
+        self::assertSame('lu', $plan->nameDetails['denomination']['lutherisch']['short']);
+    }
+
+    public function testOrphansCanBeSkipped(): void
+    {
+        // The second person is no orphan, so nobody can skip them.
+        $skipped = ['person' => [2, 4, 11], 'denomination' => [8], 'titles' => [9]];
+        $result = $this->export($this->buildTreeWithOrphans(), new ExportOptions(livingPeople: LivingPeople::Complete, skipped: $skipped));
+
+        self::assertSame([true, true, false], array_column($result->orphans[0]['items'], 'isSkipped'));
+        self::assertSame([1, 1, 0], array_column($result->orphans, 'exported'));
+        self::assertSame(4, $result->counts['people']);
+        self::assertStringContainsString('@I12@ INDI', $result->content);
+        self::assertStringNotContainsString('@I11@', $result->content);
+        self::assertStringNotContainsString('@I4@', $result->content);
+        self::assertStringNotContainsString('mennonitisch', $result->content);
+        self::assertStringNotContainsString('Dr. med.', $result->content);
+    }
+
+    public function testSkippedPeopleDoNotRevealPhotos(): void
+    {
+        $tree = $this->buildTree();
+        $photo = ['uid' => 1, 'file' => 5, 'field' => 'image', 'title' => null, 'description' => null, 'alternative' => null, 'crop' => ''];
+        $file = ['name' => 'a.jpg', 'extension' => 'jpg', 'size' => 1, 'sha1' => '', 'isAvailable' => true, 'title' => '', 'description' => '', 'alternative' => '', 'date' => ''];
+        // Person 4 is living and unconnected, person 2 is dead.
+        $tree = new FamilyTree($tree->people, $tree->marriages, [], $tree->locations, $tree->sources, $tree->names, $tree->links, photos: [2 => [$photo], 4 => [$photo]], files: [5 => $file]);
+        $skipped = ['person' => [4]];
+
+        self::assertSame([], $this->export($tree, new ExportOptions(withPhotos: true, skipped: $skipped))->files);
+        self::assertSame([5], array_values($this->export($tree, new ExportOptions(livingPeople: LivingPeople::Complete, withPhotos: true, skipped: $skipped))->files));
+    }
+
+    public function testLivingOrphansAreNotListedIfTheyAreLeftOut(): void
+    {
+        $result = $this->export($this->buildTreeWithOrphans(), new ExportOptions(livingPeople: LivingPeople::LeaveOut));
+        $uids = array_column(array_column($result->orphans, null, 'table')['person']['items'] ?? [], 'uid');
+
+        self::assertNotContains(4, $uids);
+    }
+
+    public function testFormWithOrphans(): void
+    {
+        $options = ExportOptions::fromForm(['orphans' => ['person' => '4,11,12', 'titles' => '9', 'profession' => 'x', 'source' => '7'], 'exported' => ['person' => ['11'], 'titles' => [['9']]]]);
+
+        self::assertSame(['person' => [4, 12], 'titles' => [9]], $options->skipped);
+        self::assertSame([], ExportOptions::fromForm(['orphans' => 'x', 'exported' => 'y'])->skipped);
+    }
+
+    /**
+     * Person 4 is alone, 11 and 12 are a couple. Two denominations and a title are unused, two more belong to another tree.
+     */
+    private function buildTreeWithOrphans(): FamilyTree
+    {
+        $tree = $this->buildTree();
+        $people = $tree->people + [11 => $this->person(11, ['death_year' => 1900]), 12 => $this->person(12, ['gender' => 'm', 'death_year' => 1900])];
+        $details = static fn (string $long, string $short, string $comment = '', bool $isOwn = true, bool $isNobility = false): array
+            => ['long' => $long, 'short' => $short, 'comment' => $comment, 'isNobility' => $isNobility, 'isOwn' => $isOwn];
+        $names = $tree->names;
+        $names['denomination'] = ($names['denomination'] ?? []) + [7 => 'lutherisch', 8 => 'mennonitisch', 10 => 'fremd'];
+        $names['titles'] = ($names['titles'] ?? []) + [9 => 'Dr. med.', 10 => 'Fremder'];
+
+        return new FamilyTree(
+            $people,
+            $tree->marriages + [6 => $this->marriage(6, 11, 12)],
+            [],
+            $tree->locations,
+            $tree->sources,
+            $names,
+            $tree->links,
+            nameDetails: [
+                'denomination' => [7 => $details('lutherisch', 'lu'), 8 => $details('mennonitisch', ''), 10 => $details('fremd', '', '', false)],
+                'titles' => [9 => $details('Doktor', 'Dr. med.', 'Arzt', true, true), 10 => $details('Fremder', 'Fremder', '', false)],
+            ]
+        );
+    }
+
     private function export(FamilyTree $tree, ExportOptions $options): ExportResult
     {
-        $exporter = new GedcomExporter(new FamilyBuilder(), new LivingPeopleFinder(), new DateFormatter(), new GedcomWriter(), new DateParser());
+        $exporter = new GedcomExporter(new FamilyBuilder(), new LivingPeopleFinder(), new DateFormatter(), new GedcomWriter(), new DateParser(), new OrphanFinder());
 
         return $exporter->export($tree, $options, new \DateTimeImmutable('2026-12-27 10:00:00'), 'test.ged');
     }

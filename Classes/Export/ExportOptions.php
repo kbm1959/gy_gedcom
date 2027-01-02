@@ -19,6 +19,7 @@ final class ExportOptions
      * @param bool $withContacts Phone numbers, email addresses and the addresses of living people
      * @param bool $withPhotos Photos and other files, which are packed into a ZIP file together with the GEDCOM file
      * @param string $treeKey See TreeKey, empty to write no reference numbers
+     * @param array<string, list<int>> $skipped Orphaned records the file shall not contain, see OrphanFinder, by table
      */
     public function __construct(
         public readonly GedcomVersion $version = GedcomVersion::V551,
@@ -27,7 +28,8 @@ final class ExportOptions
         public readonly bool $withContacts = false,
         public readonly string $submitter = '',
         public readonly bool $withPhotos = false,
-        public readonly string $treeKey = ''
+        public readonly string $treeKey = '',
+        public readonly array $skipped = []
     ) {
     }
 
@@ -49,7 +51,29 @@ final class ExportOptions
             $text('withContacts') === '1',
             mb_substr($text('submitter'), 0, 60),
             $text('withPhotos') === '1',
-            $treeKey
+            $treeKey,
+            self::readSkipped($data)
         );
+    }
+
+    /**
+     * Browsers do not send the boxes that are not checked. Therefore, the form also contains a list of all records it shows.
+     * Records it did not show are exported.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, list<int>>
+     */
+    private static function readSkipped(array $data): array
+    {
+        $shown = is_array($data['orphans'] ?? null) ? $data['orphans'] : [];
+        $checked = is_array($data['exported'] ?? null) ? $data['exported'] : [];
+        $skipped = [];
+        foreach (OrphanFinder::TABLES as $table) {
+            $uids = array_map(intval(...), explode(',', is_string($shown[$table] ?? null) ? $shown[$table] : ''));
+            $exported = array_map(intval(...), array_filter(is_array($checked[$table] ?? null) ? $checked[$table] : [], is_string(...)));
+            $skipped[$table] = array_values(array_diff(array_filter($uids), $exported));
+        }
+
+        return array_filter($skipped);
     }
 }

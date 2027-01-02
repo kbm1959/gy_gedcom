@@ -171,6 +171,13 @@ final class ImportPlanBuilder
         foreach ($this->document->getRecords('_TERM') as $record) {
             $table = array_search($record->getValue('TYPE'), GedcomExporter::TERMS, true);
             $text = $this->toLine($record->getValue('NAME'));
+            if ($table !== false && $text !== '' && $record->getValue('_USE') === GedcomExporter::UNUSED) {
+                $text = $this->shorten($text, self::MAX_NAME_LENGTH);
+                $this->plan->names[$table][$text] = true;
+                if ($record->getValue('_NOBILITY') === 'Y') {
+                    $this->plan->nameDetails[$table][$text]['isNobility'] = true;
+                }
+            }
             if ($table !== false && isset($this->plan->names[$table][$text])) {
                 $this->plan->nameDetails[$table][$text] = [
                     ...$this->plan->nameDetails[$table][$text] ?? [],

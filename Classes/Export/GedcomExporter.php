@@ -33,7 +33,8 @@ use KBM\GyGedcom\Tree\WeddingTypes;
  * and "Y" at a person whose address is in use, but empty.
  *
  * _LOC is a record for a place, as defined by the German group GEDCOM-L. _CITY, _REGION, _COUNTRY and _LINK are additions to it.
- * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession.
+ * _TERM is a record with the long and short form and the comment of a name, title, denomination or profession. "_USE none" tells
+ * that nobody uses it, and "_NOBILITY Y" that such a title is one of nobility.
  * Some lines are only there if the normal line is ambiguous: _GIVN, _NPFX and _NSFX are the single parts of a name, _DATE the
  * fields of a date, _SEX the sex, _SORT the position in the list of partners, and _PARENT the text about a foster parent.
  * Below an event or a further name, _TYPE is the key of its type in genealogy. All further names have it, so they are never
@@ -49,6 +50,10 @@ final class GedcomExporter
     private const MAX_EXAMPLES = 10;
     private const MAX_RELATION_LENGTH = 25;
     private const PHOTO_FOLDER = 'media/';
+    /** Orphaned records to choose from, by table. PHP accepts only 1000 fields in a form by default. */
+    private const MAX_ORPHANS = 200;
+    /** Value of "_USE" in the record of a name, title, denomination or profession nobody uses */
+    public const UNUSED = 'none';
     /** Types of the records with details of names, by table */
     public const TERMS = [
         'surnames' => 'surname',
@@ -85,6 +90,8 @@ final class GedcomExporter
     private array $areas = [];
     /** @var array<string, array<int, true>> Uids of the used names by table */
     private array $usedNames = [];
+    /** @var array<string, array<int, true>> Uids of orphaned denominations, professions and titles by table */
+    private array $unusedNames = [];
     /** @var array<int, GedcomNode> Records of the used files by uid */
     private array $photoRecords = [];
     /** @var array<string, int> Uids of the used files by path */
@@ -102,7 +109,8 @@ final class GedcomExporter
         private readonly LivingPeopleFinder $livingPeopleFinder,
         private readonly DateFormatter $dateFormatter,
         private readonly GedcomWriter $gedcomWriter,
-        private readonly DateParser $dateParser
+        private readonly DateParser $dateParser,
+        private readonly OrphanFinder $orphanFinder
     ) {
     }
 
@@ -110,9 +118,21 @@ final class GedcomExporter
     {
         $this->tree = $tree;
         $this->options = $options;
-        $this->sources = $this->sourceTexts = $this->archives = $this->usedLocations = $this->areas = $this->usedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
+        $this->sources = $this->sourceTexts = $this->archives = $this->usedLocations = $this->areas = $this->usedNames = $this->unusedNames = $this->remarks = $this->photoRecords = $this->files = $this->protectedFiles = [];
         $this->eventCount = $this->furtherNameCount = $this->sourceDetailCount = 0;
         $this->living = $this->livingPeopleFinder->find($tree, $options->livingAge, (int)$now->format('Y'));
+        // Also those of people who are skipped, because skipping somebody must not reveal anything.
+        foreach ($tree->photos as $uid => $photos) {
+            if (!isset($tree->people[$uid]) || !$this->isComplete($uid)) {
+                $this->protectedFiles += array_fill_keys(array_column($photos, 'file'), true);
+            }
+        }
+        $orphans = $this->buildOrphans();
+        $skippedPeople = array_column(array_filter($orphans['person']['items'] ?? [], static fn (array $item): bool => $item['isSkipped']), 'uid');
+        if ($skippedPeople !== []) {
+            $tree = $this->tree = $tree->withoutPeople($skippedPeople);
+            $this->living = array_diff_key($this->living, array_fill_keys($skippedPeople, true));
+        }
         ['families' => $this->families, 'otherRelations' => $relations] = $this->familyBuilder->build($tree);
         $this->addLivingRemarks();
 
@@ -124,11 +144,6 @@ final class GedcomExporter
             }
         }
         $this->families = array_intersect_key($this->families, $familyRecords);
-        foreach ($tree->photos as $uid => $photos) {
-            if (!isset($tree->people[$uid]) || !$this->isComplete($uid)) {
-                $this->protectedFiles += array_fill_keys(array_column($photos, 'file'), true);
-            }
-        }
         $personRecords = $this->buildPeople($relations);
         // Before the sources are read, because names can have sources, too.
         $terms = $this->buildTerms();
@@ -160,11 +175,62 @@ final class GedcomExporter
                 'sources' => count($this->sources),
                 'sourceDetails' => $this->sourceDetailCount,
                 'media' => count($this->files),
+                'unusedNames' => array_sum(array_map(count(...), $this->unusedNames)),
             ],
             $this->remarks,
             $this->files,
-            array_sum(array_map(static fn (int $uid): int => $tree->files[$uid]['size'], $this->files))
+            array_sum(array_map(static fn (int $uid): int => $tree->files[$uid]['size'], $this->files)),
+            array_values($orphans)
         );
+    }
+
+    /**
+     * Describes the orphaned records and decides which of them are exported.
+     *
+     * @return array<string, array{table:string, items:non-empty-list<array{uid:int, title:string, info:string, isSkipped:bool}>, uids:string, exported:int, count:int, more:int}> By table
+     */
+    private function buildOrphans(): array
+    {
+        $orphans = [];
+        foreach ($this->orphanFinder->find($this->tree) as $table => $records) {
+            $isPerson = $table === 'person';
+            $items = [];
+            foreach ($records as $uid => $group) {
+                if ($isPerson && !$this->isExported($uid)) {
+                    continue;
+                }
+                $details = $this->tree->nameDetails[$table][$uid] ?? ['long' => '', 'short' => '', 'comment' => ''];
+                $forms = array_unique(array_filter([$this->tree->names[$table][$uid] ?? '', $details['long'], $details['short']], static fn (string $text): bool => $text !== ''));
+                $items[] = [
+                    'uid' => $uid,
+                    'title' => $isPerson ? $this->getLabel($uid) : implode(' / ', $forms),
+                    'info' => $isPerson ? implode('; ', array_map($this->getLabel(...), $group)) : $this->toLine($details['comment']),
+                    'isSkipped' => false,
+                ];
+            }
+            usort($items, static fn (array $left, array $right): int => strnatcasecmp($left['title'], $right['title']) ?: $left['uid'] <=> $right['uid']);
+            $shown = array_slice($items, 0, self::MAX_ORPHANS);
+            $skipped = array_fill_keys($this->options->skipped[$table] ?? [], true);
+            foreach ($shown as $index => $item) {
+                $shown[$index]['isSkipped'] = isset($skipped[$item['uid']]);
+            }
+            $exported = [...array_filter($shown, static fn (array $item): bool => !$item['isSkipped']), ...array_slice($items, self::MAX_ORPHANS)];
+            if (!$isPerson && $exported !== []) {
+                $this->unusedNames[$table] = array_fill_keys(array_column($exported, 'uid'), true);
+            }
+            if ($shown !== []) {
+                $orphans[$table] = [
+                    'table' => $table,
+                    'items' => $shown,
+                    'uids' => implode(',', array_column($shown, 'uid')),
+                    'exported' => count($exported),
+                    'count' => count($items),
+                    'more' => count($items) - count($shown),
+                ];
+            }
+        }
+
+        return $orphans;
     }
 
     private function buildHeader(\DateTimeImmutable $now, string $fileName): GedcomNode
@@ -400,24 +466,33 @@ final class GedcomExporter
      */
     private function buildTerms(): array
     {
-        $terms = [];
-        foreach ($this->usedNames as $table => $uids) {
-            foreach (array_keys($uids) as $uid) {
-                $details = $this->tree->nameDetails[$table][$uid] ?? null;
-                if ($details === null) {
-                    continue;
+        $terms = $isUsed = [];
+        foreach ([$this->usedNames, $this->unusedNames] as $isUnused => $namesByTable) {
+            foreach ($namesByTable as $table => $uids) {
+                foreach (array_keys($uids) as $uid) {
+                    $details = $this->tree->nameDetails[$table][$uid] ?? null;
+                    if ($details === null) {
+                        continue;
+                    }
+                    $text = $this->toLine($this->tree->names[$table][$uid]);
+                    $key = $table . '|' . $text;
+                    if (!$isUnused) {
+                        $isUsed[$key] = true;
+                    }
+                    ['long' => $long, 'short' => $short, 'comment' => $comment, 'source' => $source] = $details + ['source' => 0];
+                    // This is what the import would create without the record.
+                    $isDefault = $long === $text && $short === (in_array($table, ['titles', 'namesuffixes'], true) ? $text : '');
+                    if ($comment === '' && $source === 0 && $isDefault && isset($isUsed[$key])) {
+                        continue;
+                    }
+                    // The same text may exist several times.
+                    $terms[$key] ??= [
+                        'type' => self::TERMS[$table], 'text' => $text, 'long' => $long, 'short' => $short, 'comments' => [], 'sources' => [],
+                        'isUnused' => !isset($isUsed[$key]), 'isNobility' => $details['isNobility'],
+                    ];
+                    $terms[$key]['comments'][$comment] = $comment;
+                    $terms[$key]['sources'][$source] = $source;
                 }
-                $text = $this->toLine($this->tree->names[$table][$uid]);
-                ['long' => $long, 'short' => $short, 'comment' => $comment, 'source' => $source] = $details + ['source' => 0];
-                // This is what the import would create without the record.
-                $isDefault = $long === $text && $short === (in_array($table, ['titles', 'namesuffixes'], true) ? $text : '');
-                if ($comment === '' && $source === 0 && $isDefault) {
-                    continue;
-                }
-                // The same text may exist several times.
-                $terms[$table . '|' . $text] ??= ['type' => self::TERMS[$table], 'text' => $text, 'long' => $long, 'short' => $short, 'comments' => [], 'sources' => []];
-                $terms[$table . '|' . $text]['comments'][$comment] = $comment;
-                $terms[$table . '|' . $text]['sources'][$source] = $source;
             }
         }
 
@@ -431,6 +506,12 @@ final class GedcomExporter
             $this->addText($record, 'NOTE', $this->join("\n", ...array_values($term['comments'])));
             foreach (array_filter($term['sources']) as $source) {
                 $this->addSource($record, $source);
+            }
+            if ($term['isUnused']) {
+                $record->add('_USE', self::UNUSED);
+                if ($term['isNobility']) {
+                    $record->add('_NOBILITY', 'Y');
+                }
             }
         }
 

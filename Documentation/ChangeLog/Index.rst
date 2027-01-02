@@ -12,6 +12,9 @@ Next version
 
 *  Import of data and photos in two files, for example ``.ged`` and ``.gdz``
 *  An import into an existing folder creates the subfolder "Data"
+*  The export lists orphaned people, denominations, professions and titles, and you
+   choose for each record whether it is exported. By default, the file contains all of
+   them. An import creates unused denominations, professions and titles again.
 
 1.0.0 (January 2027)
 ====================

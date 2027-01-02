@@ -32,7 +32,8 @@ ignore them. For most of them, the file also contains a standard line.
    * - Long form, short form and comment of names, titles, name additions, denominations
        and professions
      - records ``_TERM`` with ``TYPE``, ``NAME``, ``_LONG``, ``_SHORT`` and ``NOTE``,
-       only if there is something to tell
+       only if there is something to tell. Denominations, professions and titles nobody
+       uses have ``_USE none``, and ``_NOBILITY Y`` marks such a title of nobility.
    * - Source with the further explanation of a surname, given name or place
      - ``SOUR`` in the ``_TERM`` or ``_LOC`` record. Names and places that already exist
        keep their own source.

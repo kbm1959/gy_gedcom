@@ -1463,6 +1463,42 @@
 				<source>All records were saved in the selected folder. You may not create a subfolder for the data.</source>
 				<target>Alle Datensätze wurden im ausgewählten Ordner gespeichert. Sie dürfen keinen Unterordner für die Daten anlegen.</target>
 			</trans-unit>
+			<trans-unit id="count.unusedNames" resname="count.unusedNames">
+				<source>Unused entries</source>
+				<target>Unbenutzte Einträge</target>
+			</trans-unit>
+			<trans-unit id="export.orphans" resname="export.orphans">
+				<source>Orphaned records</source>
+				<target>Verwaiste Datensätze</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.description" resname="export.orphans.description">
+				<source>People without a connection to the family tree, and entries nobody uses. Only the selected records are exported. Groups of more than 10 connected people are not listed, they are always exported.</source>
+				<target>Personen ohne Verbindung zum Stammbaum und Einträge, die niemand benutzt. Nur die ausgewählten Datensätze werden exportiert. Gruppen von mehr als 10 verbundenen Personen sind nicht aufgeführt, sie werden immer exportiert.</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.count" resname="export.orphans.count">
+				<source>%1$d of %2$d are exported</source>
+				<target>%1$d von %2$d werden exportiert</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.export" resname="export.orphans.export">
+				<source>Export</source>
+				<target>Exportieren</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.record" resname="export.orphans.record">
+				<source>Record</source>
+				<target>Datensatz</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.info.person" resname="export.orphans.info.person">
+				<source>Connected only with</source>
+				<target>Nur verbunden mit</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.info.name" resname="export.orphans.info.name">
+				<source>Comment</source>
+				<target>Kommentar</target>
+			</trans-unit>
+			<trans-unit id="export.orphans.more" resname="export.orphans.more">
+				<source>%d more records are not shown here. They are exported.</source>
+				<target>%d weitere Datensätze werden hier nicht angezeigt. Sie werden exportiert.</target>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>

@@ -52,4 +52,32 @@ Photos
 What is not exported
 ====================
 
-Hidden records, and sources, places and names that nobody uses.
+.. _export-orphans:
+
+Orphaned records
+----------------
+
+The export lists records without a connection to the family tree, in one block for each
+table. Choose for every record whether the file shall contain it. By default, all of them
+are exported.
+
+*  People who are not connected with the family tree by parents, partners or further
+   relations. Up to 10 people who are connected only with each other are listed, too.
+   Larger groups are branches of their own, and they are always exported.
+*  Denominations, professions and titles in the folders of the family tree that nobody
+   uses
+
+A block shows up to 200 records, further ones are always exported. :guilabel:`Update
+preview` shows what the file will contain with your choice. The marriages, relations and
+photos of a skipped person are left out as well.
+
+Other programs ignore the unused denominations, professions and titles. An import with
+``gy_gedcom`` creates them again. A merge into an existing family tree does not add them.
+
+Other data
+----------
+
+*  Hidden records
+*  Surnames, given names, name additions, places and sources that nobody uses
+*  The time of the last change and the numbers (uid) of the records
+*  The settings of the folder of the family tree

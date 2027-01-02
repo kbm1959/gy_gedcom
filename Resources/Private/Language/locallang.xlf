@@ -1098,6 +1098,33 @@
 			<trans-unit id="message.noDataFolder" resname="message.noDataFolder">
 				<source>All records were saved in the selected folder. You may not create a subfolder for the data.</source>
 			</trans-unit>
+			<trans-unit id="count.unusedNames" resname="count.unusedNames">
+				<source>Unused entries</source>
+			</trans-unit>
+			<trans-unit id="export.orphans" resname="export.orphans">
+				<source>Orphaned records</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.description" resname="export.orphans.description">
+				<source>People without a connection to the family tree, and entries nobody uses. Only the selected records are exported. Groups of more than 10 connected people are not listed, they are always exported.</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.count" resname="export.orphans.count">
+				<source>%1$d of %2$d are exported</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.export" resname="export.orphans.export">
+				<source>Export</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.record" resname="export.orphans.record">
+				<source>Record</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.info.person" resname="export.orphans.info.person">
+				<source>Connected only with</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.info.name" resname="export.orphans.info.name">
+				<source>Comment</source>
+			</trans-unit>
+			<trans-unit id="export.orphans.more" resname="export.orphans.more">
+				<source>%d more records are not shown here. They are exported.</source>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>

@@ -15,13 +15,16 @@ final class ExportResult
      *     file, key of the label "remark.<key>" as key
      * @param array<string, int> $files Uids of the photos and other files by the path used in the GEDCOM file
      * @param int $fileSize Size of all these files
+     * @param list<array{table:string, items:non-empty-list<array{uid:int, title:string, info:string, isSkipped:bool}>, uids:string, exported:int, count:int, more:int}> $orphans
+     *     Orphaned records by table. "uids" are those of the items, "more" is the number of records without an item, which are always exported.
      */
     public function __construct(
         public readonly string $content,
         public readonly array $counts,
         public readonly array $remarks,
         public readonly array $files = [],
-        public readonly int $fileSize = 0
+        public readonly int $fileSize = 0,
+        public readonly array $orphans = []
     ) {
     }
 }

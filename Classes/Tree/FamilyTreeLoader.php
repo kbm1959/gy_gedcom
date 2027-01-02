@@ -52,7 +52,7 @@ final class FamilyTreeLoader
     {
         $people = $this->loadPeople($folders, $withHidden);
         $marriages = $this->loadBetweenPeople('marriage', 'self', 'spouse', $people, $withHidden);
-        $names = array_map($this->loadNames(...), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS)));
+        $names = array_map(fn (string $table): array => $this->loadNames($table, $folders), array_combine(array_keys(self::NAME_COLUMNS), array_keys(self::NAME_COLUMNS)));
         ['photos' => $photos, 'files' => $files] = $this->photoLoader->load($folders, $withHidden);
 
         $events = $this->loadEvents($people, $marriages, $withHidden);
@@ -235,9 +235,12 @@ final class FamilyTreeLoader
     }
 
     /**
-     * @return array<int, array{uid:int, text:string, long:string, short:string, comment:string, isNobility:bool, source:int}>
+     * Loads the names of all folders, because people may use those of another family tree.
+     *
+     * @param list<int> $folders
+     * @return array<int, array{uid:int, text:string, long:string, short:string, comment:string, isNobility:bool, source:int, isOwn:bool}>
      */
-    private function loadNames(string $table): array
+    private function loadNames(string $table, array $folders): array
     {
         [$column, $otherColumn, $commentColumn, $sourceColumn] = self::NAME_COLUMNS[$table] + [3 => null];
         $names = [];
@@ -256,6 +259,7 @@ final class FamilyTreeLoader
                 'isNobility' => (bool)($row['is_nobility'] ?? false),
                 // The column is missing until the database is updated.
                 'source' => $sourceColumn === null ? 0 : FamilyTree::getUid($row[$sourceColumn] ?? ''),
+                'isOwn' => in_array((int)$row['pid'], $folders, true) && (int)$row['hidden'] === 0 && (int)$row['sys_language_uid'] <= 0 && (int)($row['t3ver_wsid'] ?? 0) === 0,
             ];
         }
 

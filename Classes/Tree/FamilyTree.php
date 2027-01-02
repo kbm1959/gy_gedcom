@@ -10,7 +10,7 @@ namespace KBM\GyGedcom\Tree;
  * @phpstan-type Row array<string, mixed>
  * @phpstan-import-type Photo from PhotoLoader
  * @phpstan-import-type PhotoFile from PhotoLoader
- * @phpstan-type NameDetails array{long:string, short:string, comment:string, isNobility:bool, source?:int}
+ * @phpstan-type NameDetails array{long:string, short:string, comment:string, isNobility:bool, source?:int, isOwn?:bool}
  */
 final class FamilyTree
 {
@@ -25,7 +25,7 @@ final class FamilyTree
      * @param int $hiddenPeople Number of people who are hidden and therefore missing
      * @param array<int, list<Photo>> $photos Photos and other files by person, also of hidden people
      * @param array<int, PhotoFile> $files
-     * @param array<string, array<int, NameDetails>> $nameDetails Long and short form, comment and source of the names, by table and uid
+     * @param array<string, array<int, NameDetails>> $nameDetails Long and short form, comment and source of the names, by table and uid. "isOwn" tells that the record is visible and in a folder of the tree.
      * @param array<string, array<int, list<Row>>> $events Events in their order, by EventTypes::PERSON or COUPLE and the uid of the person or marriage
      * @param array<int, list<Row>> $furtherNames Further names in their order by person
      * @param array<string, array<int, list<Row>>> $sourceDetails Source details in their order, by table and uid of the record they belong to
@@ -48,6 +48,25 @@ final class FamilyTree
         public readonly NameTypes $nameTypes = new NameTypes(),
         public readonly array $sourceDetails = []
     ) {
+    }
+
+    /**
+     * Returns the family tree without these people, their marriages, relations and photos.
+     *
+     * @param list<int> $uids
+     */
+    public function withoutPeople(array $uids): self
+    {
+        $isMissing = array_fill_keys($uids, true);
+        $keep = static fn (string $one, string $two): \Closure
+            => static fn (array $row): bool => !isset($isMissing[self::getUid($row[$one])]) && !isset($isMissing[self::getUid($row[$two])]);
+        $values = get_object_vars($this);
+        $values['people'] = array_diff_key($this->people, $isMissing);
+        $values['marriages'] = array_filter($this->marriages, $keep('self', 'spouse'));
+        $values['relations'] = array_filter($this->relations, $keep('rself', 'relation'));
+        $values['photos'] = array_diff_key($this->photos, $isMissing);
+
+        return new self(...$values);
     }
 
     /**
