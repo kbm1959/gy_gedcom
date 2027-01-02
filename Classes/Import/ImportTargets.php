@@ -6,6 +6,7 @@ namespace KBM\GyGedcom\Import;
 
 use KBM\Genealogy\Editing\RelatedRecords;
 use KBM\Genealogy\EventListener\DataFolderTsConfigListener;
+use KBM\GyGedcom\Gedcom\Message;
 use KBM\GyGedcom\Tree\FamilyTreeFinder;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
@@ -102,10 +103,7 @@ final class ImportTargets
             [$uid, $dataFolder] = [$getUid('NEW1'), $getUid('NEW2')];
             $errors = $dataHandler->errorLog;
             if ($uid > 0 && $dataFolder > 0) {
-                $secondDataHandler = GeneralUtility::makeInstance(DataHandler::class);
-                $secondDataHandler->start(['pages' => [$uid => [DataFolderTsConfigListener::FIELD => $dataFolder]]], [], $user);
-                $secondDataHandler->process_datamap();
-                array_push($errors, ...$secondDataHandler->errorLog);
+                array_push($errors, ...$this->setDataFolder($uid, $dataFolder, $user));
             }
             if ($errors !== [] || $uid === 0 || $dataFolder === 0) {
                 throw new \RuntimeException('The folders could not be created. ' . implode(' ', $errors), 1798400004);
@@ -116,6 +114,83 @@ final class ImportTargets
         }
 
         return ['uid' => $uid, 'title' => $title, 'path' => '/' . $title, 'dataFolder' => $dataFolder];
+    }
+
+    /**
+     * Gives an existing folder a folder "Data" for all records except for people. An existing subfolder with this name is
+     * used. The records stay in the main folder if it already contains some, or if the user may not create pages.
+     *
+     * @return array{dataFolder:int, newFolders:list<int>, message:Message|null}
+     */
+    public function addDataFolder(int $folder, BackendUserAuthentication $user): array
+    {
+        $result = ['dataFolder' => $folder, 'newFolders' => [], 'message' => null];
+        if ($this->hasRecords($folder)) {
+            return $result;
+        }
+        $subfolder = $this->connectionPool->getConnectionForTable('pages')
+            ->select(['uid'], 'pages', ['pid' => $folder, 'title' => self::DATA_FOLDER_TITLE, 'doktype' => PageRepository::DOKTYPE_SYSFOLDER, 'sys_language_uid' => 0, 'deleted' => 0], [], ['sorting' => 'ASC'], 1)
+            ->fetchOne();
+        $page = BackendUtility::readPageAccess($folder, $user->getPagePermsClause(Permission::PAGE_EDIT));
+        if (
+            $page === false
+            || !$user->check('tables_modify', 'pages')
+            || !$user->check('non_exclude_fields', 'pages:' . DataFolderTsConfigListener::FIELD)
+            || ($subfolder === false
+                ? !$user->check('pagetypes_select', (string)PageRepository::DOKTYPE_SYSFOLDER) || !$user->doesUserHaveAccess($page, Permission::PAGE_NEW)
+                : $this->findEditableFolder((int)$subfolder, $user) === null)
+        ) {
+            $result['message'] = new Message('noDataFolder');
+
+            return $result;
+        }
+
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $errors = [];
+        if ($subfolder === false) {
+            // TYPO3 v13 refuses a page without language if the user is no administrator and there is no website.
+            $dataHandler->start(['pages' => ['NEW1' => ['pid' => $folder, 'title' => self::DATA_FOLDER_TITLE, 'doktype' => PageRepository::DOKTYPE_SYSFOLDER, 'hidden' => 0, 'sys_language_uid' => 0]]], [], $user);
+            $dataHandler->process_datamap();
+            $errors = $dataHandler->errorLog;
+            $subfolder = (int)($dataHandler->substNEWwithIDs['NEW1'] ?? 0);
+            $result['newFolders'] = $subfolder > 0 ? [$subfolder] : [];
+        }
+        if ($errors === [] && (int)$subfolder > 0) {
+            $errors = $this->setDataFolder($folder, (int)$subfolder, $user);
+        }
+        if ($errors !== [] || (int)$subfolder === 0) {
+            $this->deleteEmpty($result['newFolders'], $user);
+            throw new \RuntimeException('The folder for the data could not be created. ' . implode(' ', $errors), 1798880001);
+        }
+        $result['dataFolder'] = (int)$subfolder;
+
+        return $result;
+    }
+
+    /**
+     * @return list<string> Errors
+     */
+    private function setDataFolder(int $folder, int $dataFolder, BackendUserAuthentication $user): array
+    {
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start(['pages' => [$folder => [DataFolderTsConfigListener::FIELD => $dataFolder]]], [], $user);
+        $dataHandler->process_datamap();
+
+        return array_values($dataHandler->errorLog);
+    }
+
+    /**
+     * Returns whether there are genealogy records in a folder, for example types of events.
+     */
+    private function hasRecords(int $folder): bool
+    {
+        foreach (array_keys($GLOBALS['TCA']) as $table) {
+            if (str_starts_with($table, FamilyTreeFinder::TABLE_PREFIX) && $this->connectionPool->getConnectionForTable($table)->count('uid', $table, ['pid' => $folder, 'deleted' => 0]) > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -138,6 +213,12 @@ final class ImportTargets
             $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
             $dataHandler->start([], ['pages' => [$folder => ['delete' => 1]]], $user);
             $dataHandler->process_cmdmap();
+            // An existing folder that got this data folder stays, but not its reference.
+            $connection = $this->connectionPool->getConnectionForTable('pages');
+            $mainFolders = $connection->select(['uid'], 'pages', [DataFolderTsConfigListener::FIELD => $folder, 'deleted' => 0])->fetchFirstColumn();
+            foreach (array_diff(array_map(intval(...), $mainFolders), $folders) as $mainFolder) {
+                $connection->update('pages', [DataFolderTsConfigListener::FIELD => 0], ['uid' => $mainFolder]);
+            }
         }
     }
 

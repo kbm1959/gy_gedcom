@@ -7,12 +7,19 @@ Import
 An import creates a new family tree or fills an empty folder. To add a file to an
 existing family tree, see :ref:`merge`.
 
-1. Open "Web > GEDCOM", tab "Import", and select a file. The page shows the people, the
+1. Open "Web > GEDCOM", tab "Import", and select a file. If the photos are in a second
+   file, select it, too, see :ref:`import-two-files`. The page shows the people, the
    problems and the data without a field in ``genealogy``. Nothing is saved in the
    family tree yet.
 2. Select the destination and start the import. Administrators can create a new family
    tree; the import then creates a folder for the people and the folder "Data" below it.
    Everybody else needs an existing folder without people.
+
+An existing folder that has no data folder yet gets the subfolder "Data", too. If there
+already is a subfolder with this name, it is used. All records stay in the selected
+folder if it already contains other records of ``genealogy``, for example types of
+events, or if the user may not create pages. In the second case, the report of the
+import tells so.
 
 The import saves the complete file or nothing. After an update of ``genealogy``, run
 :guilabel:`Analyze Database Structure` first: without the tables for events and further
@@ -127,6 +134,24 @@ path or, if it belongs to another computer, by their name.
   ``post_max_size``).
 * Users who are no administrators also need the right to edit ``sys_file_reference`` and
   ``sys_file_metadata``, and a file mount with the rights to write files and folders.
+
+.. _import-two-files:
+
+Data and photos in two files
+----------------------------
+
+Some programs save a family tree in two files: the data as GEDCOM 5.5.1 (``.ged``), and
+the photos as GEDZIP (``.gdz``) or ZIP file. Select the ``.ged`` file as the first and
+the other one as the second file.
+
+* All data comes from the first file.
+* If the first file does not tell who is in the photos, this information is taken from
+  the GEDCOM file inside the ``.gdz`` file. This one may have version 7.0. People have to
+  have the same identifier and name in both files, or a unique name with the same date
+  of birth. All others are listed in the messages.
+* The main photo of a person is the first one. Cropping is not taken over, the complete
+  photo is shown.
+* A ``.gdz`` file alone can not be imported, see :ref:`known-problems`.
 
 .. _import-after:
 

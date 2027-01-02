@@ -65,7 +65,7 @@ final class ImportController
      */
     public function checkAction(ServerRequestInterface $request): ResponseInterface
     {
-        $file = $request->getUploadedFiles()['file'] ?? null;
+        ['file' => $file, 'media' => $mediaFile] = $request->getUploadedFiles() + ['file' => null, 'media' => null];
         $maxFileSize = GeneralUtility::getMaxUploadFileSize() * 1024;
         if ($file === null && (int)($request->getServerParams()['CONTENT_LENGTH'] ?? 0) > $maxFileSize) {
             // PHP removes everything if the request is larger than post_max_size.
@@ -74,10 +74,12 @@ final class ImportController
         if (!$file instanceof UploadedFileInterface || $file->getError() === UPLOAD_ERR_NO_FILE) {
             return $this->renderForm($request, 'error.noFile');
         }
-        if (in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+        $mediaFile = $mediaFile instanceof UploadedFileInterface && $mediaFile->getError() !== UPLOAD_ERR_NO_FILE ? $mediaFile : null;
+        $errors = array_diff([$file->getError(), $mediaFile?->getError() ?? UPLOAD_ERR_OK], [UPLOAD_ERR_OK]);
+        if (array_intersect($errors, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE]) !== []) {
             return $this->renderForm($request, 'error.size', $this->formatSize($maxFileSize));
         }
-        if ($file->getError() !== UPLOAD_ERR_OK) {
+        if ($errors !== []) {
             return $this->renderForm($request, 'error.upload');
         }
 
@@ -86,12 +88,22 @@ final class ImportController
         $fileName = basename((string)$file->getClientFilename());
         $upload = $this->pendingFiles->store($userUid, $fileName, $file);
         set_time_limit(self::MAX_SECONDS);
+        $mediaPath = '';
         try {
+            if ($mediaFile !== null) {
+                $mediaPath = $this->pendingFiles->createTemporaryPath();
+                $mediaFile->moveTo($mediaPath);
+                ImportFile::combine($this->pendingFiles->getPath($userUid, $upload), $mediaPath);
+            }
             ['document' => $document, 'plan' => $plan, 'result' => $result] = $this->importService->check(ImportFile::open($this->pendingFiles->getPath($userUid, $upload)));
         } catch (GedcomException $exception) {
             $this->pendingFiles->remove($userUid);
 
             return $this->renderForm($request, $exception->getMessage(), $exception->argument);
+        } finally {
+            if ($mediaPath !== '') {
+                @unlink($mediaPath);
+            }
         }
 
         $page = $this->getPageUid($request);

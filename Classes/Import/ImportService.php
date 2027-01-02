@@ -31,6 +31,7 @@ final class ImportService
         private readonly EventTypeLoader $eventTypeLoader,
         private readonly NameTypeLoader $nameTypeLoader,
         private readonly ImportPlanBuilder $importPlanBuilder,
+        private readonly MediaLinks $mediaLinks,
         private readonly PhotoMatcher $photoMatcher,
         private readonly PhotoStorage $photoStorage,
         private readonly FileChecker $fileChecker,
@@ -48,6 +49,10 @@ final class ImportService
     public function check(ImportFile $file, int $folder = 0): array
     {
         $document = $this->gedcomParser->parse($file->gedcom);
+        $messages = [];
+        if ($file->mediaLinks !== '') {
+            ['document' => $document, 'messages' => $messages] = $this->mediaLinks->add($document, $this->gedcomParser->parse($file->mediaLinks, true));
+        }
         $plan = $this->importPlanBuilder->build(
             $document,
             $this->countryListLoader->load(),
@@ -55,6 +60,7 @@ final class ImportService
             $this->eventTypeLoader->load($folder),
             $this->nameTypeLoader->load($folder)
         );
+        array_push($plan->messages, ...$messages);
         $getTypes = static fn (string $list): array => GeneralUtility::trimExplode(',', strtolower($list), true);
         $this->photoMatcher->match($plan, $file, $getTypes($GLOBALS['TYPO3_CONF_VARS']['GFX']['imagefile_ext']), $getTypes($GLOBALS['TYPO3_CONF_VARS']['SYS']['mediafile_ext']));
 
@@ -105,6 +111,11 @@ final class ImportService
             if ($target === null) {
                 $target = $this->importTargets->create($title, $user);
                 $newFolders = [$target['uid'], $target['dataFolder']];
+            } elseif ($target['dataFolder'] === $target['uid']) {
+                ['dataFolder' => $target['dataFolder'], 'newFolders' => $newFolders, 'message' => $message] = $this->importTargets->addDataFolder($target['uid'], $user);
+                if ($message !== null) {
+                    $messages[] = $message;
+                }
             }
             $connection->beginTransaction();
             $records = $this->importWriter->write($plan, $target['uid'], $target['dataFolder'], $files);

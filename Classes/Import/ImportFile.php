@@ -18,6 +18,9 @@ final class ImportFile
     /** Size of all unpacked files */
     private const MAX_TOTAL_SIZE = 4 * 1024 * 1024 * 1024;
     private const MAX_FILES = 50000;
+    private const GEDCOM_NAME = 'gedcom.ged';
+    /** Name of the second GEDCOM file, see {@see self::combine()} */
+    private const LINKS_NAME = 'gy_gedcom-media-links.ged';
 
     private int $unpackedSize = 0;
     /** @var array<string, string> Results of getHash(), so they can be kept for the next request */
@@ -31,8 +34,53 @@ final class ImportFile
         public readonly string $gedcom,
         private readonly ?\ZipArchive $archive = null,
         private readonly array $entries = [],
-        private readonly array $pathsByName = []
+        private readonly array $pathsByName = [],
+        /** GEDCOM file that was in the ZIP file with the media files, see {@see MediaLinks} */
+        public readonly string $mediaLinks = ''
     ) {
+    }
+
+    /**
+     * Puts a GEDCOM file into a ZIP file with its photos, so there is only one file afterwards. If the ZIP file already has a
+     * GEDCOM file, this one is only used to find out who is in the photos.
+     *
+     * @param string $path GEDCOM file, replaced by the combined file
+     * @param string $mediaPath ZIP file, does not exist any more afterwards
+     * @throws GedcomException
+     */
+    public static function combine(string $path, string $mediaPath): void
+    {
+        if (self::isZip($path)) {
+            throw new GedcomException('error.twoArchives');
+        }
+        if (!self::isZip($mediaPath)) {
+            throw new GedcomException('error.mediaNoZip');
+        }
+        if ((int)filesize($path) > self::MAX_GEDCOM_SIZE) {
+            throw new GedcomException('error.size', (string)(self::MAX_GEDCOM_SIZE / 1024 / 1024));
+        }
+        $archive = self::openArchive($mediaPath, 0);
+        $gedcomFiles = array_filter(
+            array_map(static fn (int $index): string => self::normalize((string)$archive->getNameIndex($index)), range(0, $archive->numFiles - 1)),
+            static fn (string $name): bool => self::isContent($name) && self::isGedcom($name)
+        );
+        if (count($gedcomFiles) > 1) {
+            throw new GedcomException('error.mediaContent', (string)count($gedcomFiles));
+        }
+        $isComplete = true;
+        foreach (array_keys($gedcomFiles) as $index) {
+            $links = self::readGedcom($archive, $index);
+            $isComplete = $archive->deleteIndex($index) && $archive->addFromString(self::LINKS_NAME, $links);
+        }
+        $isComplete = $isComplete && $archive->addFromString(self::GEDCOM_NAME, (string)file_get_contents($path));
+        if (!$archive->close() || !$isComplete || !rename($mediaPath, $path)) {
+            throw new GedcomException('error.zip');
+        }
+    }
+
+    public static function isZip(string $path): bool
+    {
+        return (string)file_get_contents($path, false, null, 0, 4) === "PK\x03\x04";
     }
 
     /**
@@ -40,29 +88,24 @@ final class ImportFile
      */
     public static function open(string $path): self
     {
-        if ((string)file_get_contents($path, false, null, 0, 4) !== "PK\x03\x04") {
+        if (!self::isZip($path)) {
             if ((int)filesize($path) > self::MAX_GEDCOM_SIZE) {
                 throw new GedcomException('error.size', (string)(self::MAX_GEDCOM_SIZE / 1024 / 1024));
             }
 
             return new self((string)file_get_contents($path));
         }
-        if (!class_exists(\ZipArchive::class)) {
-            throw new GedcomException('error.noZip');
-        }
-
-        $archive = new \ZipArchive();
-        if ($archive->open($path, \ZipArchive::RDONLY) !== true || $archive->numFiles > self::MAX_FILES) {
-            throw new GedcomException('error.zip');
-        }
+        $archive = self::openArchive($path, \ZipArchive::RDONLY);
+        $links = '';
         $entries = $gedcomFiles = $pathsByName = [];
         for ($index = 0; $index < $archive->numFiles; $index++) {
             $name = self::normalize((string)$archive->getNameIndex($index));
-            // Folders and files added by macOS or Windows are no content.
-            if ($name === '' || str_ends_with($name, '/') || preg_match('#(^|/)(__macosx/|\.|thumbs\.db$|desktop\.ini$)#', $name) === 1) {
+            if (!self::isContent($name)) {
                 continue;
             }
-            if (preg_match('/\.(ged|gedcom)$/', $name) === 1) {
+            if ($name === self::LINKS_NAME) {
+                $links = self::readGedcom($archive, $index);
+            } elseif (self::isGedcom($name)) {
                 $gedcomFiles[] = $index;
             } elseif (!isset($entries[$name])) {
                 $entries[$name] = $index;
@@ -73,7 +116,44 @@ final class ImportFile
             throw new GedcomException('error.zipContent', (string)count($gedcomFiles));
         }
 
-        $stream = $archive->getStreamIndex($gedcomFiles[0]);
+        return new self(self::readGedcom($archive, $gedcomFiles[0]), $archive, $entries, $pathsByName, $links);
+    }
+
+    /**
+     * @throws GedcomException
+     */
+    private static function openArchive(string $path, int $flags): \ZipArchive
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            throw new GedcomException('error.noZip');
+        }
+        $archive = new \ZipArchive();
+        if ($archive->open($path, $flags) !== true || $archive->numFiles < 1 || $archive->numFiles > self::MAX_FILES) {
+            throw new GedcomException('error.zip');
+        }
+
+        return $archive;
+    }
+
+    /**
+     * Folders and files added by macOS or Windows are no content.
+     */
+    private static function isContent(string $name): bool
+    {
+        return $name !== '' && !str_ends_with($name, '/') && preg_match('#(^|/)(__macosx/|\.|thumbs\.db$|desktop\.ini$)#', $name) !== 1;
+    }
+
+    private static function isGedcom(string $name): bool
+    {
+        return preg_match('/\.(ged|gedcom)$/', $name) === 1;
+    }
+
+    /**
+     * @throws GedcomException
+     */
+    private static function readGedcom(\ZipArchive $archive, int $index): string
+    {
+        $stream = $archive->getStreamIndex($index);
         $gedcom = $stream === false ? false : stream_get_contents($stream, self::MAX_GEDCOM_SIZE + 1);
         if ($gedcom === false) {
             throw new GedcomException('error.zip');
@@ -82,7 +162,7 @@ final class ImportFile
             throw new GedcomException('error.size', (string)(self::MAX_GEDCOM_SIZE / 1024 / 1024));
         }
 
-        return new self($gedcom, $archive, $entries, $pathsByName);
+        return $gedcom;
     }
 
     public function isArchive(): bool

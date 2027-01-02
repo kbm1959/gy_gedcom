@@ -28,7 +28,7 @@
 				<source>This is not a GEDCOM file. It has to start with the line "0 HEAD".</source>
 			</trans-unit>
 			<trans-unit id="error.version" resname="error.version">
-				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported.</source>
+				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported. If it is a GEDZIP file (.gdz), select the GEDCOM file (.ged) of the same family tree first and the GEDZIP file for the photos.</source>
 			</trans-unit>
 			<trans-unit id="check.title" resname="check.title">
 				<source>Result for %s</source>
@@ -283,7 +283,7 @@
 				<source>Destination</source>
 			</trans-unit>
 			<trans-unit id="import.folder.description" resname="import.folder.description">
-				<source>Only folders without people are offered.</source>
+				<source>Only folders without people are offered. An empty folder gets a subfolder "Data" for everything except for people.</source>
 			</trans-unit>
 			<trans-unit id="import.newTree" resname="import.newTree">
 				<source>New family tree</source>
@@ -1076,6 +1076,27 @@
 			</trans-unit>
 			<trans-unit id="merge.field.source_link" resname="merge.field.source_link">
 				<source>Link to the entry in the source</source>
+			</trans-unit>
+			<trans-unit id="index.media" resname="index.media">
+				<source>Photos and other files (optional)</source>
+			</trans-unit>
+			<trans-unit id="index.media.hint" resname="index.media.hint">
+				<source>Only if your program saves the data and the photos in two files: a ZIP file or a GEDZIP file (.gdz). Both files together may have at most %s MB.</source>
+			</trans-unit>
+			<trans-unit id="error.twoArchives" resname="error.twoArchives">
+				<source>The first file is a ZIP file and already contains the photos. Please select only this file, or a GEDCOM file (.ged) as the first one.</source>
+			</trans-unit>
+			<trans-unit id="error.mediaNoZip" resname="error.mediaNoZip">
+				<source>The file with the photos is not a ZIP file or GEDZIP file (.gdz).</source>
+			</trans-unit>
+			<trans-unit id="error.mediaContent" resname="error.mediaContent">
+				<source>The file with the photos contains several GEDCOM files. At most one is possible. Found: %s</source>
+			</trans-unit>
+			<trans-unit id="message.mediaOwner" resname="message.mediaOwner">
+				<source>People or couples in the file with the photos that are not in the GEDCOM file. Their photos are not imported.</source>
+			</trans-unit>
+			<trans-unit id="message.noDataFolder" resname="message.noDataFolder">
+				<source>All records were saved in the selected folder. You may not create a subfolder for the data.</source>
 			</trans-unit>
 		</body>
 	</file>

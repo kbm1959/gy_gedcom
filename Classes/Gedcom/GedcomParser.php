@@ -19,9 +19,10 @@ final class GedcomParser
     }
 
     /**
+     * @param bool $isVersion7Allowed Only for the links to photos: the meaning of other data has changed in version 7
      * @throws GedcomException if the content is no GEDCOM 5 file
      */
-    public function parse(string $content): GedcomDocument
+    public function parse(string $content, bool $isVersion7Allowed = false): GedcomDocument
     {
         if (str_starts_with($content, "PK\x03\x04")) {
             throw new GedcomException('error.zip');
@@ -107,7 +108,7 @@ final class GedcomParser
             $this->unescape($record);
         }
         $document = new GedcomDocument($records, $encoding, $lineNumber, $messages);
-        if ((int)$document->getVersion() >= 7) {
+        if (!$isVersion7Allowed && (int)$document->getVersion() >= 7) {
             throw new GedcomException('error.version', $document->getVersion());
         }
 

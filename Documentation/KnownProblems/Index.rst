@@ -4,7 +4,8 @@
 Known problems
 ==============
 
-*  GEDCOM 7 is not supported.
+*  GEDCOM 7 is not supported. Only the links to photos can be read from such a file, see
+   :ref:`import-two-files`.
 *  Photos of sources are not imported.
 *  Imported and merged records have no entries in the record history of TYPO3, see
    :ref:`import-after`.

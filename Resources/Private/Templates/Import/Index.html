@@ -15,6 +15,11 @@
 			<input class="form-control" type="file" id="gy-gedcom-file" name="file" accept=".ged,.gedcom,.txt,.zip" aria-describedby="gy-gedcom-file-hint" required>
 			<div class="form-text" id="gy-gedcom-file-hint"><f:translate key="{labels}index.hint" arguments="{0: maxFileSize, 1: maxZipSize}" /></div>
 		</div>
+		<div class="form-group">
+			<label class="form-label" for="gy-gedcom-media"><f:translate key="{labels}index.media" /></label>
+			<input class="form-control" type="file" id="gy-gedcom-media" name="media" accept=".zip,.gdz" aria-describedby="gy-gedcom-media-hint">
+			<div class="form-text" id="gy-gedcom-media-hint"><f:translate key="{labels}index.media.hint" arguments="{0: maxZipSize}" /></div>
+		</div>
 		<button class="btn btn-primary"><f:translate key="{labels}index.check" /></button>
 	</form>
 

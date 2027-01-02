@@ -36,8 +36,8 @@
 				<target>Das ist keine GEDCOM-Datei. Sie muss mit der Zeile „0 HEAD“ beginnen.</target>
 			</trans-unit>
 			<trans-unit id="error.version" resname="error.version">
-				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported.</source>
-				<target>Die Datei hat die GEDCOM-Version %s. Unterstützt werden nur die Versionen 5.5, 5.5.1 und 5.5.5.</target>
+				<source>The file has the GEDCOM version %s. Only the versions 5.5, 5.5.1 and 5.5.5 are supported. If it is a GEDZIP file (.gdz), select the GEDCOM file (.ged) of the same family tree first and the GEDZIP file for the photos.</source>
+				<target>Die Datei hat die GEDCOM-Version %s. Unterstützt werden nur die Versionen 5.5, 5.5.1 und 5.5.5. Wenn es eine GEDZIP-Datei (.gdz) ist, wählen Sie als Erstes die GEDCOM-Datei (.ged) desselben Stammbaums aus und die GEDZIP-Datei für die Fotos.</target>
 			</trans-unit>
 			<trans-unit id="check.title" resname="check.title">
 				<source>Result for %s</source>
@@ -376,8 +376,8 @@
 				<target>Ziel</target>
 			</trans-unit>
 			<trans-unit id="import.folder.description" resname="import.folder.description">
-				<source>Only folders without people are offered.</source>
-				<target>Es werden nur Ordner ohne Personen angeboten.</target>
+				<source>Only folders without people are offered. An empty folder gets a subfolder "Data" for everything except for people.</source>
+				<target>Es werden nur Ordner ohne Personen angeboten. Ein leerer Ordner bekommt einen Unterordner „Data“ für alles außer den Personen.</target>
 			</trans-unit>
 			<trans-unit id="import.newTree" resname="import.newTree">
 				<source>New family tree</source>
@@ -1434,6 +1434,34 @@
 			<trans-unit id="merge.field.source_link" resname="merge.field.source_link">
 				<source>Link to the entry in the source</source>
 				<target>Link zum Eintrag in der Quelle</target>
+			</trans-unit>
+			<trans-unit id="index.media" resname="index.media">
+				<source>Photos and other files (optional)</source>
+				<target>Fotos und andere Dateien (optional)</target>
+			</trans-unit>
+			<trans-unit id="index.media.hint" resname="index.media.hint">
+				<source>Only if your program saves the data and the photos in two files: a ZIP file or a GEDZIP file (.gdz). Both files together may have at most %s MB.</source>
+				<target>Nur wenn Ihr Programm die Daten und die Fotos in zwei Dateien speichert: eine ZIP-Datei oder eine GEDZIP-Datei (.gdz). Beide Dateien zusammen dürfen höchstens %s MB groß sein.</target>
+			</trans-unit>
+			<trans-unit id="error.twoArchives" resname="error.twoArchives">
+				<source>The first file is a ZIP file and already contains the photos. Please select only this file, or a GEDCOM file (.ged) as the first one.</source>
+				<target>Die erste Datei ist eine ZIP-Datei und enthält die Fotos bereits. Bitte wählen Sie nur diese Datei aus, oder als erste eine GEDCOM-Datei (.ged).</target>
+			</trans-unit>
+			<trans-unit id="error.mediaNoZip" resname="error.mediaNoZip">
+				<source>The file with the photos is not a ZIP file or GEDZIP file (.gdz).</source>
+				<target>Die Datei mit den Fotos ist keine ZIP-Datei oder GEDZIP-Datei (.gdz).</target>
+			</trans-unit>
+			<trans-unit id="error.mediaContent" resname="error.mediaContent">
+				<source>The file with the photos contains several GEDCOM files. At most one is possible. Found: %s</source>
+				<target>Die Datei mit den Fotos enthält mehrere GEDCOM-Dateien. Möglich ist höchstens eine. Gefunden: %s</target>
+			</trans-unit>
+			<trans-unit id="message.mediaOwner" resname="message.mediaOwner">
+				<source>People or couples in the file with the photos that are not in the GEDCOM file. Their photos are not imported.</source>
+				<target>Personen oder Paare in der Datei mit den Fotos, die nicht in der GEDCOM-Datei sind. Ihre Fotos werden nicht importiert.</target>
+			</trans-unit>
+			<trans-unit id="message.noDataFolder" resname="message.noDataFolder">
+				<source>All records were saved in the selected folder. You may not create a subfolder for the data.</source>
+				<target>Alle Datensätze wurden im ausgewählten Ordner gespeichert. Sie dürfen keinen Unterordner für die Daten anlegen.</target>
 			</trans-unit>
 		</body>
 	</file>
